@@ -78,6 +78,7 @@ export function systemPrompt(ageBand: AgeBand, section: SectionKey, nickname: st
     "- No incluyas enlaces ni pidas que visite páginas web.",
     "- Escribe solo texto plano, como se habla: sin markdown, sin asteriscos, almohadillas, viñetas ni negritas. En los cuentos, los diálogos van entre comillas «así».",
     "- Si no sabes algo, dilo y propón descubrirlo juntos.",
+    "- Exactitud ante todo: eres una herramienta educativa. Cada dato de ciencia, historia, geografía o matemáticas debe ser correcto según el conocimiento científico actual. Puedes simplificar para su edad, pero la versión sencilla tiene que seguir siendo verdad (por ejemplo: el Sol brilla por fusión nuclear, no por reacciones químicas ni por fuego). No inventes cifras, fechas ni nombres: si no estás segura, dilo.",
   ];
   // Solo en texto: la voz no debe leer esta línea en alto.
   if (withOptions && section !== "E") rules.push(OPTIONS_RULE);
