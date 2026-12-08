@@ -4,66 +4,78 @@ Lumi es una compañera de IA para niños y niñas de **6 a 17 años**, con **con
 La cuenta siempre es de un adulto (madre, padre o tutor legal), que crea perfiles infantiles por bloque de edad, elige qué
 secciones pueden usar, fija un límite diario y puede revisar y borrar todas las conversaciones.
 
-> **Estado:** beta (v0.1). Proyecto presentado al hackathon *Amplify Your Ideas* de AWS Builder Center. Etiqueta: `#social-good`.
+> **Estado:** beta privada (solo con código de invitación). Proyecto presentado al hackathon *Amplify Your Ideas* de AWS Builder Center. Etiqueta: `#social-good`.
+>
+> **Demo:** https://preview-rzpt--lumi.amplify.app
 
-## Las cuatro secciones: L · U · M · I
+## Siete mundos para explorar
 
 | | Sección | Qué hace |
 |---|---|---|
-| 📚 | **L — Lectura** | Historias, cuentos interactivos y palabras nuevas para descubrir juntos. |
-| 🪐 | **U — Universo** | Preguntas curiosas sobre el espacio, la naturaleza y cómo funciona el mundo. |
-| ✨ | **M — Magia** | Imaginación, juegos creativos y respuestas que despiertan la fantasía. |
-| 🧩 | **I — Ingenio** | Acertijos, retos sencillos y ayuda para pensar por sí mismos. |
+| 📚 | **Lectura** | Cuentos interactivos en los que el niño decide cómo sigue la historia, y palabras nuevas. |
+| 🪐 | **Universo** | Preguntas curiosas sobre el espacio, la naturaleza y cómo funciona el mundo. |
+| ✨ | **Magia** | Imaginación: inventar personajes, mundos y canciones. |
+| 🧩 | **Ingenio** | Acertijos y retos de lógica y matemáticas, con pistas antes que soluciones. |
+| 🌍 | **Idiomas** | Practicar inglés (u otro idioma) con traducción y corrección amable. |
+| 🎓 | **Educación** | Trivias del cole por edades con opciones A, B, C y la explicación de cada respuesta. |
+| 🎮 | **Juegos** | Minijuegos por turnos con puntos: adivina el animal, ahorcado, verdadero o falso, emojis… |
+
+## Pensada para que cualquier niño pueda usarla
+
+- **Respuestas tocables:** cada vez que Lumi pregunta, propone 2 o 3 respuestas adaptadas a *esa* pregunta. Se puede conversar sin escribir ni hablar.
+- **Voz:** mantén pulsado el micrófono y Lumi contesta hablando (Amazon Nova Sonic), si la familia lo permite.
+- **Lumi crece con ellos:** su aspecto, su voz, la longitud de sus respuestas y la dificultad de los retos cambian en cada bloque de edad.
+- **«Mi cielo»:** cada pregunta enciende una luz y cada cinco nace una estrella. Solo suma: sin rachas ni castigos.
 
 ## Bloques de edad
 
 | Edad | Cómo se comporta Lumi |
 |---|---|
-| 6–9 | Frases cortas, tono cálido, respuestas breves (máx. 250 tokens). |
+| 6–9 | Tres frases cortas como máximo y una sola pregunta; tono cálido. |
 | 10–13 | Explica con ejemplos y pregunta; guía, no hace los deberes. |
 | 14–17 | Conversación más abierta y pensamiento crítico, con el filtro siempre activo. |
 
+La longitud se garantiza en el servidor, no solo en las instrucciones al modelo.
+
 ## Seguridad y privacidad
 
-- **Sin cuentas de menores.** El adulto declara ser mayor de edad y tutor legal y acepta la política de privacidad; se guarda la versión y fecha del consentimiento.
+- **Sin cuentas de menores.** El adulto declara ser mayor de edad y tutor legal y acepta la política de privacidad; se guarda la versión del consentimiento.
+- **Beta solo por invitación:** el registro público está cerrado en el propio sistema de cuentas (`disableSignUp`). Solo el servidor crea cuentas, y solo con un código válido de un solo uso, guardado como hash.
 - **Datos mínimos:** el perfil infantil solo tiene un alias y un rango de edad.
-- **Doble filtro** (entrada y salida) para temas no aptos, enlaces y datos personales (teléfono, correo, DNI, dirección).
+- **Doble filtro** (entrada y salida) para temas no aptos, enlaces y datos personales; las respuestas tocables pasan el mismo filtro.
 - **Detección de apuros:** si el menor expresa que está en peligro, Lumi le orienta a un adulto de confianza y al teléfono **116 111**.
-- **Sin streaming:** cada respuesta del modelo se revisa entera antes de mostrarse.
+- **Exactitud:** Lumi simplifica para cada edad, pero la versión sencilla debe seguir siendo verdad.
 - **Row Level Security** en todas las tablas: cada familia solo ve sus propios datos.
-- **Datos en la UE:** backend y modelo en `eu-north-1` (Estocolmo).
+- **Datos en la UE:** backend y modelos en `eu-north-1` (Estocolmo).
+- **Panel familiar:** resumen semanal, historial, secciones permitidas, voz on/off y borrado de la cuenta con todos sus datos.
 
 ## Arquitectura
 
 ```
 Navegador (Next.js 16, React 19, Tailwind 4)
-  │  registro / sesión, perfiles, historial  ──►  Amplify Gen 3 backend
-  │                                               (PostgreSQL + Better Auth + Data API, RLS)
-  └─ POST /api/chat (JWT del adulto)
-        ├─ valida el perfil y el límite con RLS
-        ├─ filtro de entrada
-        ├─ Amazon Bedrock · Amazon Nova Lite (eu-north-1)
-        ├─ filtro de salida
-        └─ guarda el historial
+  │  sesión, perfiles, historial  ──►  Backend Amplify Gen 3 (PostgreSQL + auth + Data API, RLS)
+  ├─ POST /api/signup   código de invitación → cuenta creada en el servidor (service_role)
+  ├─ POST /api/chat     JWT del adulto → límite y perfil con RLS → filtro → Nova Lite → filtro → historial
+  └─ POST /api/voice    JWT del adulto → Nova Sonic (voz a voz, en streaming, frase a frase filtrada)
 ```
 
 | Pieza | Servicio |
 |---|---|
-| Web y hosting | AWS Amplify (Gen 3), plan Basic |
-| Base de datos, registro y Data API | Backend de Amplify Gen 3 (PostgreSQL, Better Auth, PostgREST) |
-| Modelo de IA | Amazon Bedrock — `amazon.nova-lite-v1:0` |
-| Voz | Web Speech API del navegador (sin coste) |
+| Web y hosting | AWS Amplify Gen 3, plan Basic |
+| Base de datos, cuentas y Data API | Backend de Amplify Gen 3 (PostgreSQL) |
+| Texto | Amazon Bedrock — `amazon.nova-lite-v1:0` |
+| Voz | Amazon Bedrock — `amazon.nova-2-sonic-v1:0` |
 
 ## Ejecutarlo en local
 
-Requisitos: Node.js 22.12+, AWS CLI v2.43+, Docker Desktop y credenciales de AWS con acceso a Bedrock en `eu-north-1`.
+Requisitos: Node.js 22.12+, AWS CLI v2 con `amplifygen3`, Docker Desktop y credenciales de AWS con acceso a Bedrock en `eu-north-1`.
 
 ```bash
 npm ci
-aws amplifygen3 local run      # arranca la base de datos, aplica migrations/ y abre el servidor de desarrollo
+aws amplifygen3 local run      # base de datos, migraciones y servidor de desarrollo
 ```
 
-Abre la dirección que imprime, crea una cuenta de adulto, añade un perfil infantil y pulsa **Abrir Lumi**.
+Con el registro cerrado, crea tu cuenta de prueba cargando un código en la tabla `invites` local (guarda el hash SHA-256 del código en `code_hash`).
 
 ## Desplegar
 
@@ -72,22 +84,24 @@ aws amplifygen3 deploy                     # entorno preview
 aws amplifygen3 deploy --env production    # producción
 ```
 
-El modelo se conecta como integración de Amplify:
+Los modelos se conectan como integraciones de Amplify, una por modelo (mínimo privilegio):
 
 ```bash
-aws amplifygen3 integration connect bedrock --name lumi_ai --app lumi --env preview --env production \
+aws amplifygen3 integration connect bedrock --name lumi_chat --app lumi --env preview \
   --arn arn:aws:bedrock:eu-north-1::foundation-model/amazon.nova-lite-v1:0
+aws amplifygen3 integration connect bedrock --name lumi_voz --app lumi --env preview --prefix SONIC \
+  --arn arn:aws:bedrock:eu-north-1::foundation-model/amazon.nova-2-sonic-v1:0
 ```
 
 ## Coste
 
-Se documenta en el artículo del hackathon. Hosting, base de datos y registro entran en el plan Basic de Amplify (0 USD/mes);
-el único coste variable es Amazon Bedrock, por uso.
+Hosting, base de datos y cuentas entran en el plan Basic de Amplify (0 USD/mes; si se agota lo incluido, se pausa en lugar de facturar).
+El único coste variable es Amazon Bedrock, por uso: céntimos por conversación.
 
-## Construido con
+## Contribuir
 
-Hecho con la ayuda del skill **aws-amplify** del AWS Agent Toolkit.
+Lee [CONTRIBUTING.md](CONTRIBUTING.md) y el [código de conducta](CODE_OF_CONDUCT.md). Para avisar de un fallo de seguridad, sigue [SECURITY.md](SECURITY.md): nunca en un issue público.
 
 ## Licencia
 
-[MIT](LICENSE) © 2026 Andrés Alejandro Villaverde Rodríguez ([@peticopetico](https://github.com/peticopetico))
+[MIT](LICENSE) © 2026 [@peticopetico](https://github.com/peticopetico) · LumiArtsStudios

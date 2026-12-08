@@ -1,0 +1,17 @@
+name: Idea o mejora
+description: Propón algo nuevo para Lumi
+labels: ["idea"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: La idea
+      description: Qué propones y para qué edad (6-9, 10-13, 14-17).
+    validations:
+      required: true
+  - type: textarea
+    id: porque
+    attributes:
+      label: Por qué ayudaría a los niños o a las familias
+    validations:
+      required: true
