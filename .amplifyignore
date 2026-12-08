@@ -1,0 +1,8 @@
+/design/
+/cache/
+/amplify.local.json
+*.tsbuildinfo
+/.next/
+/.secreto/
+/.secrets/
+/PENDIENTES.md
