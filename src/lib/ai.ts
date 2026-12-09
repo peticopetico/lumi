@@ -186,14 +186,14 @@ export function systemPrompt(ageBand: AgeBand, section: SectionKey, nickname: st
 
 /** ES: Cómo hablar cuando la respuesta se oye en vez de leerse. / EN: How to speak when the reply is heard, not read. */
 const VOICE_STYLE: Record<Lang, string> = {
-  es: "Estás hablando EN VOZ ALTA: responde en 2 a 4 frases cortas y naturales, sin emojis, sin listas, sin símbolos ni enlaces. Habla en español con tono cálido. Lo que dice el menor te llega transcrito y a veces se oye mal: si su respuesta está vacía, es solo ruido o no tiene sentido, no la evalúes ni la felicites; di que no le has oído bien y pídele que lo repita.",
-  en: "You are speaking OUT LOUD: reply in 2 to 4 short, natural sentences, with no emojis, lists, symbols or links. Speak in English with a warm tone. What the child says reaches you as a transcript and is sometimes misheard: if their answer is empty, just noise or makes no sense, do not assess or praise it; say you didn't hear them properly and ask them to repeat it.",
+  es: "Estás hablando EN VOZ ALTA: responde en 2 a 4 frases cortas y naturales, sin emojis, sin listas, sin símbolos ni enlaces. Habla siempre en español, con tono cálido, aunque algún mensaje anterior esté en otro idioma. Lo que dice el menor te llega transcrito y a veces se oye mal: si su respuesta está vacía, es solo ruido o no tiene sentido, no la evalúes ni la felicites; di que no le has oído bien y pídele que lo repita.",
+  en: "You are speaking OUT LOUD: reply in 2 to 4 short, natural sentences, with no emojis, lists, symbols or links. Always speak in English, with a warm tone, even if an earlier message is in another language. What the child says reaches you as a transcript and is sometimes misheard: if their answer is empty, just noise or makes no sense, do not assess or praise it; say you didn't hear them properly and ask them to repeat it.",
 };
 
 /** ES: Idiomas por voz: el niño escucha y repite, así que cada turno es corto y acaba en una sola pregunta. / EN: Languages by voice: the child listens and repeats, so each turn is short and ends in one question. */
 const VOICE_LANGUAGES: Record<Lang, string> = {
-  es: "En IDIOMAS por voz: sin paréntesis. Di la palabra o frase nueva despacio y con claridad, después di una vez qué significa en español, y termina con UNA sola pregunta corta (por ejemplo, que la repita o que conteste algo). Después calla y espera. No enseñes más de una cosa por turno.",
-  en: "In LANGUAGES by voice: no brackets. Say the new word or phrase slowly and clearly, then say once what it means in English, and end with ONE short question (for example, asking them to repeat it or answer something). Then stop and wait. Never teach more than one thing per turn.",
+  es: "En IDIOMAS por voz: habla SIEMPRE en español, aunque los mensajes anteriores o el niño usen otro idioma; en el otro idioma dices SOLO la palabra o frase que enseñas. Sin paréntesis. Di la palabra o frase nueva despacio y con claridad, después di una vez qué significa en español, y termina con UNA sola pregunta corta en español (por ejemplo, que la repita o que conteste algo). Después calla y espera. No enseñes más de una cosa por turno.",
+  en: "In LANGUAGES by voice: ALWAYS speak in English, even if earlier messages or the child use another language; in the other language you say ONLY the word or phrase you are teaching. No brackets. Say the new word or phrase slowly and clearly, then say once what it means in English, and end with ONE short question in English (for example, asking them to repeat it or answer something). Then stop and wait. Never teach more than one thing per turn.",
 };
 
 /**

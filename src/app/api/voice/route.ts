@@ -12,7 +12,7 @@
 import { voiceSystemPrompt } from "@/lib/ai";
 import { AGE_BANDS } from "@/lib/sections";
 import { checkChildInput, checkModelOutput } from "@/lib/safety";
-import { isEmptyTranscript, overlap, words } from "@/lib/text";
+import { isEmptyTranscript, overlap, tidySpoken, words } from "@/lib/text";
 import { json, ndjson } from "@/lib/server/http";
 import { lastLumiMessage, openChildRequest, reachedDailyLimit, recentTurns, saveTurn } from "@/lib/server/child";
 import { MAX_SECONDS, pcmBytes, voicedMs } from "@/lib/server/audio";
@@ -78,7 +78,7 @@ export async function POST(request: Request) {
         blockedReply = v.reply;
         return false;
       }
-      send({ type: "text", text: tx });
+      send({ type: "text", text: tidySpoken(tx, lang) });
       if (tx.includes("?")) asked = true;
       return true;
     };
@@ -99,7 +99,7 @@ export async function POST(request: Request) {
       if (!turn.transcript || heardNothing || isEmptyTranscript(turn.transcript)) {
         return send({ type: "done", reply: t.notUnderstood, blocked: false });
       }
-      const finalReply = blockedReply ?? (turn.reply || t.retry);
+      const finalReply = blockedReply ?? (turn.reply ? tidySpoken(turn.reply, lang) : t.retry);
       await saveTurn(req, { child: turn.transcript, lumi: finalReply, childBlocked, lumiBlocked: !!blockedReply, via: "voice" });
       send({ type: "done", reply: finalReply, blocked: !!blockedReply });
     } catch (e) {

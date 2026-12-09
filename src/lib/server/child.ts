@@ -7,7 +7,7 @@
 import { CHILD_COLUMNS, type Child, type SectionKey } from "../types";
 import { asLang, type Lang } from "../i18n";
 import { isSection } from "../sections";
-import { dropEchoes } from "../text";
+import { dropEchoes, guessLang } from "../text";
 import { userDb, type UserDb } from "./db";
 import { bearer, json, readJson, requestLang } from "./http";
 
@@ -135,7 +135,7 @@ export interface Turn {
  * EN: Today's latest messages in this section, oldest first, always starting with the child
  *     (models require it) and without Lumi's old echoes (otherwise the model copies them).
  */
-export async function recentTurns({ db, child, section }: ChildRequest, limit: number): Promise<Turn[]> {
+export async function recentTurns({ db, child, section, lang }: ChildRequest, limit: number): Promise<Turn[]> {
   const { data } = await db
     .from("messages")
     .select("role, content")
@@ -152,7 +152,30 @@ export async function recentTurns({ db, child, section }: ChildRequest, limit: n
     content: (m.role === "lumi" ? dropEchoes(m.content) : m.content).slice(0, 1000),
   }));
   while (turns.length && turns[0].role !== "child") turns.shift();
-  return turns;
+  return sameLanguage(turns, lang);
+}
+
+/**
+ * ES: Si la familia cambió de idioma a mitad del día, los turnos en el otro idioma arrastran al modelo
+ *     (sobre todo a Sonic) a seguir en ese idioma. Se quita cada pregunta + respuesta cuya respuesta de
+ *     Lumi esté claramente en el otro idioma. Lo del niño no cuenta: en Idiomas contesta en inglés.
+ * EN: If the family switched language mid-day, turns in the other language drag the model (Sonic
+ *     above all) into that language. Each question + reply whose Lumi reply is clearly in the other
+ *     language is removed. The child's text doesn't count: in Languages they answer in English.
+ */
+function sameLanguage(turns: Turn[], lang: Lang): Turn[] {
+  const other: Lang = lang === "es" ? "en" : "es";
+  const kept: Turn[] = [];
+  for (let i = 0; i < turns.length; i++) {
+    const next = turns[i + 1];
+    if (turns[i].role === "child" && next?.role === "lumi") {
+      if (guessLang(next.content) !== other) kept.push(turns[i], next);
+      i++;
+    } else if (turns[i].role === "child" || guessLang(turns[i].content) !== other) {
+      kept.push(turns[i]);
+    }
+  }
+  return kept;
 }
 
 /** ES: Último mensaje de Lumi en el historial. / EN: Lumi's last message in the history. */
