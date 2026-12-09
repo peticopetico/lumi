@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 
-/** Instalable en tablets y móviles (pantalla completa, sin barra del navegador). */
+/** ES: Instalable en tablets y móviles (pantalla completa, sin barra del navegador). / EN: Installable on tablets and phones (full screen, no browser bar). */
 export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Lumi · Aprender con luz propia",

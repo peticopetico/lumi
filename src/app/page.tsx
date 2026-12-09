@@ -1,8 +1,13 @@
+/**
+ * Portada pública: qué es Lumi, sus secciones, cómo protege a los niños y cómo empezar.
+ * Public home page: what Lumi is, its sections, how it protects children and how to start.
+ */
 import Link from "next/link";
 import { sectionsIn } from "@/lib/sections";
 import { getLang } from "@/lib/i18n-server";
 import { LumiLogo } from "@/components/LumiLogo";
 
+/** ES: Textos de la portada. / EN: Home page texts. */
 const T = {
   es: {
     badge: "✦ Compañera de IA para aprender · de 6 a 17 años",
@@ -130,6 +135,7 @@ const T = {
   },
 };
 
+/** ES: Lumi en cada edad (imagen y altura en px), de menor a mayor. / EN: Lumi at each age (image and height in px), youngest first. */
 const LUMI_AGES: [string, number][] = [
   ["/lumi/lumi-6-9.webp", 200],
   ["/lumi/lumi-10-13.webp", 262],

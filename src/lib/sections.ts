@@ -1,10 +1,29 @@
-import type { AgeBand, SectionKey } from "./backend";
+/**
+ * Secciones de Lumi y franjas de edad: el catálogo que comparten todas las pantallas y rutas.
+ * Lumi's sections and age bands: the catalogue shared by every screen and API route.
+ */
+import type { AgeBand, SectionKey } from "./types";
 import type { Lang } from "./i18n";
 
-export const SECTIONS: Record<
-  SectionKey,
-  { letter: SectionKey; name: string; emoji: string; tagline: string; color: string; hex: string }
-> = {
+/** ES: Las 7 secciones, en el orden en que se muestran. / EN: The 7 sections, in display order. */
+export const SECTION_KEYS: SectionKey[] = ["L", "U", "M", "I", "P", "E", "J"];
+
+/** ES: ¿Es una sección válida? (valida lo que llega a la API). / EN: Is it a valid section? (validates API input). */
+export const isSection = (v: unknown): v is SectionKey => SECTION_KEYS.includes(v as SectionKey);
+
+export interface Section {
+  letter: SectionKey;
+  name: string;
+  emoji: string;
+  tagline: string;
+  /** Clases Tailwind de la etiqueta del formulario. / Tailwind classes for the form label. */
+  color: string;
+  /** Color de la barra del resumen semanal. / Colour of the weekly summary bar. */
+  hex: string;
+}
+
+/** ES: Secciones en castellano (los colores son comunes). / EN: Sections in Spanish (colours are shared). */
+const SECTIONS_ES: Record<SectionKey, Section> = {
   L: {
     letter: "L",
     name: "Lectura",
@@ -63,14 +82,8 @@ export const SECTIONS: Record<
   },
 };
 
-export const AGE_BANDS: Record<AgeBand, { label: string; maxOutputTokens: number }> = {
-  "6-9": { label: "6 a 9 años", maxOutputTokens: 160 },
-  "10-13": { label: "10 a 13 años", maxOutputTokens: 300 },
-  "14-17": { label: "14 a 17 años", maxOutputTokens: 450 },
-};
-
-/** Nombre y descripción de cada sección en inglés (la letra y los colores no cambian). */
-const SECTIONS_EN: Record<SectionKey, { name: string; tagline: string }> = {
+/** ES: Nombre y descripción en inglés. / EN: English name and description. */
+const SECTIONS_EN: Record<SectionKey, Pick<Section, "name" | "tagline">> = {
   L: { name: "Reading", tagline: "Stories, interactive tales and new words to discover together." },
   U: { name: "Universe", tagline: "Curious questions about space, nature and how the world works." },
   M: { name: "Magic", tagline: "Imagination, creative games and answers that spark fantasy." },
@@ -80,14 +93,37 @@ const SECTIONS_EN: Record<SectionKey, { name: string; tagline: string }> = {
   J: { name: "Games", tagline: "Turn-based mini-games with points: guess the animal, hangman, true or false, emoji riddles…" },
 };
 
-/** Las secciones en el idioma pedido. */
-export function sectionsIn(lang: Lang): typeof SECTIONS {
-  if (lang === "es") return SECTIONS;
-  return Object.fromEntries(
-    (Object.keys(SECTIONS) as SectionKey[]).map((k) => [k, { ...SECTIONS[k], ...SECTIONS_EN[k] }]),
-  ) as typeof SECTIONS;
+/** ES: Ambos idiomas, calculados una sola vez. / EN: Both languages, computed once. */
+const SECTIONS_BY_LANG: Record<Lang, Record<SectionKey, Section>> = {
+  es: SECTIONS_ES,
+  en: Object.fromEntries(SECTION_KEYS.map((k) => [k, { ...SECTIONS_ES[k], ...SECTIONS_EN[k] }])) as Record<SectionKey, Section>,
+};
+
+/** ES: Las secciones en el idioma pedido. / EN: The sections in the requested language. */
+export function sectionsIn(lang: Lang): Record<SectionKey, Section> {
+  return SECTIONS_BY_LANG[lang];
 }
 
-const AGE_LABEL_EN: Record<AgeBand, string> = { "6-9": "ages 6 to 9", "10-13": "ages 10 to 13", "14-17": "ages 14 to 17" };
+/** ES: Configuración que depende de la edad. / EN: Settings that depend on age. */
+interface AgeBandConfig {
+  label: Record<Lang, string>;
+  /** Tokens máximos de una respuesta escrita. / Max tokens of a written reply. */
+  maxOutputTokens: number;
+  /** Tope de palabras que se garantiza al recortar. / Word cap enforced when trimming. */
+  wordCap: number;
+  /** Tokens máximos de un turno de voz (texto + audio). / Max tokens of a voice turn (text + audio). */
+  voiceMaxTokens: number;
+}
 
-export const ageLabel = (band: AgeBand, lang: Lang) => (lang === "en" ? AGE_LABEL_EN[band] : AGE_BANDS[band].label);
+/** ES: Todo lo que depende de la edad, en un solo sitio. / EN: Everything that depends on age, in one place. */
+export const AGE_BANDS: Record<AgeBand, AgeBandConfig> = {
+  "6-9": { label: { es: "6 a 9 años", en: "ages 6 to 9" }, maxOutputTokens: 160, wordCap: 55, voiceMaxTokens: 700 },
+  "10-13": { label: { es: "10 a 13 años", en: "ages 10 to 13" }, maxOutputTokens: 300, wordCap: 110, voiceMaxTokens: 1000 },
+  "14-17": { label: { es: "14 a 17 años", en: "ages 14 to 17" }, maxOutputTokens: 450, wordCap: 190, voiceMaxTokens: 1200 },
+};
+
+/** ES: Las franjas de edad, de menor a mayor. / EN: The age bands, youngest first. */
+export const AGE_BAND_KEYS = Object.keys(AGE_BANDS) as AgeBand[];
+
+/** ES: Etiqueta de una franja («6 a 9 años»). / EN: Label of an age band ("ages 6 to 9"). */
+export const ageLabel = (band: AgeBand, lang: Lang) => AGE_BANDS[band].label[lang];

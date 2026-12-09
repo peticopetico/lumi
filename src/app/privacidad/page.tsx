@@ -1,3 +1,7 @@
+/**
+ * Política de privacidad en los dos idiomas (texto legal: cada versión entera en su componente).
+ * Privacy policy in both languages (legal text: each version whole in its own component).
+ */
 import { getLang } from "@/lib/i18n-server";
 
 function Es() {

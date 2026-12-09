@@ -6,8 +6,10 @@ import { LangProvider } from "@/components/LangProvider";
 import { TopBar } from "@/components/TopBar";
 import "./globals.css";
 
+/** ES: Tipografía redondeada y legible para niños. / EN: Rounded, child-friendly typeface. */
 const nunito = Nunito({ variable: "--font-nunito", subsets: ["latin", "latin-ext"] });
 
+/** ES: Título y descripción por idioma (pestaña y buscadores). / EN: Title and description per language (tab and search engines). */
 const META = {
   es: {
     title: "Lumi · Aprender con luz propia",
@@ -27,6 +29,7 @@ const META = {
   },
 };
 
+/** ES: Enlaces del pie. / EN: Footer links. */
 const FOOT = {
   es: { home: "Inicio", privacy: "Privacidad", license: "Licencia MIT" },
   en: { home: "Home", privacy: "Privacy", license: "MIT License" },
@@ -53,10 +56,11 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export const viewport: Viewport = { themeColor: "#0b0f2a", colorScheme: "dark" };
 
-// Todas las páginas dependen del idioma (cookie): se pintan en el servidor en cada petición, ya traducidas,
-// en lugar de prerenderizarse en un solo idioma y cambiar al cargar.
+// Todas las páginas dependen del idioma (cookie): se pintan en el servidor en cada petición, ya traducidas.
+// Every page depends on the language (cookie): rendered on the server per request, already translated.
 export const instant = false;
 
+/** ES: Esqueleto común: idioma, barra superior, contenido y pie. / EN: Shared shell: language, top bar, content and footer. */
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   const lang = await getLang();
   const f = FOOT[lang];

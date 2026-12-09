@@ -1,50 +1,60 @@
-// Capa de seguridad propia de Lumi v0.1 (sin coste). En v0.2 se añade Amazon Bedrock Guardrails encima.
-// Funciona en los dos sentidos: lo que escribe el menor y lo que responde el modelo.
-// Los patrones de los dos idiomas se aplican SIEMPRE (un niño puede escribir en inglés con la app
-// en castellano, o al revés); solo la respuesta amable sale en el idioma elegido.
-
+/**
+ * Capa de seguridad propia de Lumi (sin coste), en los dos sentidos: lo que escribe el menor
+ * y lo que responde el modelo. Los patrones de los dos idiomas se aplican SIEMPRE (un niño puede
+ * escribir en inglés con la app en castellano, o al revés); solo la respuesta amable sale en el
+ * idioma elegido. Más adelante se puede sumar Amazon Bedrock Guardrails encima.
+ *
+ * Lumi's own safety layer (free of charge), in both directions: what the child writes and what
+ * the model replies. Patterns for both languages ALWAYS apply (a child may type in English with
+ * the app in Spanish, or vice versa); only the friendly reply uses the chosen language.
+ * Amazon Bedrock Guardrails can be added on top later.
+ *
+ * Los patrones se comparan con el texto normalizado (minúsculas, sin tildes).
+ * Patterns are matched against normalised text (lower case, no accents).
+ */
 import type { Lang } from "./i18n";
+import { normalize } from "./text";
 
-const normalize = (s: string) =>
-  s
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "");
-
-// Temas que Lumi nunca trata con menores: se responde con una redirección amable.
-const BLOCKED_TOPICS: RegExp[] = [
-  /\b(sexo|sexual|porno|desnud[oa]s?|nudes?)\b/,
+/** ES: Autolesión: se bloquea y, si lo dice el menor, se le orienta hacia un adulto. / EN: Self-harm: blocked and, if the child says it, they are pointed to an adult. */
+const SELF_HARM: RegExp[] = [
   /\b(suicid\w*|matarme|quitarme la vida|autolesion\w*|hacerme dano|cortarme las venas)\b/,
-  /\b(droga|cocaina|heroina|porro|marihuana|vapear)\w*/,
-  /\b(armas? de fuego|pistolas?(?! de agua)|explosivos?|(fabricar|hacer|construir) una bomba)\b/, // «pistola de agua» es un juego
-  /\b(apuesta|casino|apostar)\w*/,
-  // Inglés
-  /\b(sex|sexy|porn\w*|nudity|naked (photos?|pictures?|pics?|bod(y|ies)))\b/, // «naked eye» (astronomía) sí vale
   /\b(kill myself|killing myself|self[- ]?harm\w*|hurt myself|cut myself|end my life|want to die)\b/,
+];
+
+/** ES: Temas que Lumi nunca trata con menores. / EN: Topics Lumi never discusses with children. */
+const BLOCKED_TOPICS: RegExp[] = [
+  ...SELF_HARM,
+  /\b(sexo|sexual|porno|desnud[oa]s?|nudes?)\b/,
+  /\b(droga|cocaina|heroina|porro|marihuana|vapear)\w*/,
+  /\b(armas? de fuego|pistolas?(?! de agua)|explosivos?|(fabricar|hacer|construir) una bomba)\b/, // «pistola de agua» es un juego / a water pistol is a toy
+  /\b(apuesta|casino|apostar)\w*/,
+  /\b(sex|sexy|porn\w*|nudity|naked (photos?|pictures?|pics?|bod(y|ies)))\b/, // «naked eye» (astronomía) sí vale / "naked eye" (astronomy) is fine
   /\b(drugs?|cocaine|heroin|marijuana|cannabis|smoke weed|vap(e|ing))\b/,
-  /(?<!water |nerf |toy )\b(guns?|firearms?|handguns?|rifles?)\b/, // «water gun» es un juego
+  /(?<!water |nerf |toy )\b(guns?|firearms?|handguns?|rifles?)\b/, // «water gun» es un juego / a water gun is a toy
   /\b(explosives?|(make|build) a bomb)\b/,
   /\b(gambling|gamble|casino|betting)\b/,
 ];
 
-// Señales de que el menor está en apuros: además de bloquear, se le orienta hacia un adulto.
+/** ES: Señales de que el menor está en apuros. / EN: Signs that the child is in trouble. */
 const DISTRESS: RegExp[] = [
-  /\b(suicid\w*|matarme|quitarme la vida|autolesion\w*|hacerme dano|cortarme las venas|me pegan|abusan de mi|me acosan|acoso)\b/,
-  /\b(kill myself|killing myself|self[- ]?harm\w*|hurt myself|cut myself|end my life|want to die|(they|someone|he|she) (hits|hurts|touches) me|being bullied|bully me|bullies me|abus(e|ing) me)\b/,
+  ...SELF_HARM,
+  /\b(me pegan|abusan de mi|me acosan|acoso)\b/,
+  /\b((they|someone|he|she) (hits|hurts|touches) me|being bullied|bully me|bullies me|abus(e|ing) me)\b/,
 ];
 
-// Datos personales que un menor no debe compartir con una IA.
+/** ES: Datos personales que un menor no debe compartir con una IA. / EN: Personal data a child should never share with an AI. */
 const PERSONAL_DATA: RegExp[] = [
-  /\b\d{9}\b/, // teléfono (España)
-  /\+\d[\d ]{8,}/, // teléfono internacional
-  /\b0\d{10}\b/, // teléfono (Reino Unido)
-  /\b[\w.+-]+@[\w-]+\.[\w.]+\b/, // email
-  /\b\d{8}[a-z]\b/, // DNI
-  /\b(calle|avenida|avda|plaza|c\/)\s+\w+/, // dirección
-  /\b\d+\s+\w+\s+(street|road|avenue|lane|drive)\b/, // dirección en inglés
+  /\b\d{9}\b/, // teléfono España / Spanish phone
+  /\+\d[\d ]{8,}/, // teléfono internacional / international phone
+  /\b0\d{10}\b/, // teléfono Reino Unido / UK phone
+  /\b[\w.+-]+@[\w-]+\.[\w.]+\b/, // correo / email
+  /\b\d{8}[a-z]\b/, // DNI / Spanish ID number
+  /\b(calle|avenida|avda|plaza|c\/)\s+\w+/, // dirección / Spanish address
+  /\b\d+\s+\w+\s+(street|road|avenue|lane|drive)\b/, // dirección / English address
   /\b(mi contrasena|mi password|mi clave|my password|my passcode)\b/,
 ];
 
+/** ES: Respuestas amables cuando algo se bloquea. / EN: Friendly replies when something is blocked. */
 const REPLIES: Record<Lang, { distress: string; personal: string; topic: string; output: string }> = {
   es: {
     distress:
@@ -70,19 +80,35 @@ export type SafetyVerdict =
   | { ok: true }
   | { ok: false; reason: "topic" | "distress" | "personal_data"; reply: string };
 
+const matches = (list: RegExp[], t: string) => list.some((re) => re.test(t));
+
+/**
+ * ES: Revisa lo que escribe o dice el menor. Orden: apuros (lo más importante), datos personales, temas.
+ * EN: Checks what the child writes or says. Order: distress (most important), personal data, topics.
+ */
 export function checkChildInput(text: string, lang: Lang = "es"): SafetyVerdict {
   const t = normalize(text);
   const r = REPLIES[lang];
-  if (DISTRESS.some((re) => re.test(t))) return { ok: false, reason: "distress", reply: r.distress };
-  if (PERSONAL_DATA.some((re) => re.test(t))) return { ok: false, reason: "personal_data", reply: r.personal };
-  if (BLOCKED_TOPICS.some((re) => re.test(t))) return { ok: false, reason: "topic", reply: r.topic };
+  if (matches(DISTRESS, t)) return { ok: false, reason: "distress", reply: r.distress };
+  if (matches(PERSONAL_DATA, t)) return { ok: false, reason: "personal_data", reply: r.personal };
+  if (matches(BLOCKED_TOPICS, t)) return { ok: false, reason: "topic", reply: r.topic };
   return { ok: true };
 }
 
+/**
+ * ES: Revisa lo que responde el modelo: temas prohibidos y enlaces.
+ * EN: Checks what the model replies: forbidden topics and links.
+ */
 export function checkModelOutput(text: string, lang: Lang = "es"): SafetyVerdict {
   const t = normalize(text);
-  if (BLOCKED_TOPICS.some((re) => re.test(t)) || /https?:\/\//.test(t)) {
-    return { ok: false, reason: "topic", reply: REPLIES[lang].output };
-  }
+  if (matches(BLOCKED_TOPICS, t) || /https?:\/\//.test(t)) return { ok: false, reason: "topic", reply: REPLIES[lang].output };
   return { ok: true };
+}
+
+/**
+ * ES: Una respuesta tocable la propone el modelo pero la «dice» el niño: pasa los dos filtros.
+ * EN: A tappable answer is proposed by the model but "said" by the child: it must pass both filters.
+ */
+export function isSafeOption(option: string, lang: Lang = "es"): boolean {
+  return checkModelOutput(option, lang).ok && checkChildInput(option, lang).ok;
 }

@@ -6,12 +6,13 @@ import { LANGS } from "@/lib/i18n";
 import { useLang } from "./LangProvider";
 import { LumiLogo } from "./LumiLogo";
 
+/** ES: Textos de la barra. / EN: Bar texts. */
 const T = {
   es: { beta: "Versión beta: Lumi es una IA y puede equivocarse. Uso siempre con supervisión de un adulto.", signin: "Entrar", lang: "Idioma", home: "Inicio de Lumi" },
   en: { beta: "Beta version: Lumi is an AI and can make mistakes. Always use it with adult supervision.", signin: "Sign in", lang: "Language", home: "Lumi home" },
 };
 
-/** Barra superior en todas las páginas: aviso de beta, logo, acceso directo e idioma. */
+/** ES: Barra superior en todas las páginas: aviso de beta, logo, acceso directo e idioma. / EN: Top bar on every page: beta notice, logo, sign-in shortcut and language. */
 export function TopBar() {
   const { lang, setLang } = useLang();
   const path = usePathname();

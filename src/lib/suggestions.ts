@@ -1,13 +1,18 @@
-import type { AgeBand, SectionKey } from "./backend";
-import type { Lang } from "./i18n";
-
 /**
  * Respuestas tocables: el niño no depende del teclado (clave de 6 a 9 años).
- * `start` se ofrece al entrar en la sección; `next`, después de cada respuesta de Lumi.
+ * Tappable answers: the child doesn't depend on the keyboard (key for ages 6 to 9).
  */
-type Set = { start: string[]; next: string[] };
+import type { Lang } from "./i18n";
+import type { AgeBand, SectionKey } from "./types";
 
-const BY_SECTION: Record<SectionKey, Record<AgeBand, Set>> = {
+/**
+ * ES: `start` se ofrece al entrar en la sección; `next`, tras cada respuesta de Lumi.
+ * EN: `start` is offered when entering the section; `next`, after each of Lumi's replies.
+ */
+type Chips = { start: string[]; next: string[] };
+
+/** ES: Botones por sección y edad, en castellano. / EN: Buttons by section and age, in Spanish. */
+const BY_SECTION_ES: Record<SectionKey, Record<AgeBand, Chips>> = {
   L: {
     "6-9": { start: ["Un dragón en el mar 🐉", "Una gata astronauta 🐱", "Un robot que no sabe bailar 🤖"], next: ["¿Y qué pasó después?", "¡Que aparezca un amigo!", "Otro cuento"] },
     "10-13": { start: ["Un misterio en el colegio", "Una aventura en el espacio", "Enséñame una palabra rara"], next: ["Sigue la historia", "Elijo yo el final", "¿Qué significa esa palabra?"] },
@@ -45,7 +50,8 @@ const BY_SECTION: Record<SectionKey, Record<AgeBand, Set>> = {
   },
 };
 
-const BY_SECTION_EN: Record<SectionKey, Record<AgeBand, Set>> = {
+/** ES: Los mismos, en inglés. / EN: The same, in English. */
+const BY_SECTION_EN: Record<SectionKey, Record<AgeBand, Chips>> = {
   L: {
     "6-9": { start: ["A dragon in the sea 🐉", "A cat astronaut 🐱", "A robot who can't dance 🤖"], next: ["What happened next?", "Add a new friend!", "Another story"] },
     "10-13": { start: ["A mystery at school", "A space adventure", "Teach me a strange word"], next: ["Keep the story going", "I'll choose the ending", "What does that word mean?"] },
@@ -83,14 +89,30 @@ const BY_SECTION_EN: Record<SectionKey, Record<AgeBand, Set>> = {
   },
 };
 
-/** Opciones «A) …» de la última pregunta de Lumi, tal cual las escribió. */
+const BY_SECTION: Record<Lang, Record<SectionKey, Record<AgeBand, Chips>>> = { es: BY_SECTION_ES, en: BY_SECTION_EN };
+
+/** ES: Botones fijos según el idioma. / EN: Fixed buttons per language. */
+const FIXED: Record<Lang, { hint: string; hintShort: string; trueFalse: string[] }> = {
+  es: { hint: "Dame una pista", hintShort: "Pista", trueFalse: ["Verdadero", "Falso", "Otro juego"] },
+  en: { hint: "Give me a hint", hintShort: "Hint", trueFalse: ["True", "False", "Another game"] },
+};
+
+/** ES: ¿Plantea Lumi un verdadero o falso? (en cualquier idioma). / EN: Is Lumi asking true or false? (in either language). */
+const TRUE_FALSE = /verdadero|falso|\btrue\b[\s\S]*\bfalse\b|\bfalse\b[\s\S]*\btrue\b/i;
+
+/**
+ * ES: Opciones «A) …» de la última pregunta de Lumi, tal cual las escribió.
+ * EN: The "A) …" options of Lumi's last question, exactly as written.
+ */
 export function optionsIn(reply: string): string[] {
   return [...reply.matchAll(/^\s*([A-D])\)\s*(.+?)\s*$/gm)].map((m) => `${m[1]}) ${m[2]}`);
 }
 
 /**
- * Respuestas tocables según lo que Lumi acaba de decir: en un quiz son las opciones reales
- * de la pregunta; en un verdadero o falso, esos dos botones; si no, las de la sección y edad.
+ * ES: Respuestas tocables según lo que Lumi acaba de decir, por prioridad: las opciones reales de la
+ *     trivia; las que Lumi propone para su pregunta; verdadero o falso; y, si no, las de la sección y edad.
+ * EN: Tappable answers based on what Lumi just said, by priority: the quiz's real options; the ones
+ *     Lumi proposes for her question; true or false; otherwise, the section and age defaults.
  */
 export function suggestionsFor(
   section: SectionKey,
@@ -100,17 +122,13 @@ export function suggestionsFor(
   proposed: string[] = [],
   lang: Lang = "es",
 ): string[] {
-  const set = (lang === "en" ? BY_SECTION_EN : BY_SECTION)[section][band];
-  if (!started) return set.start;
+  const chips = BY_SECTION[lang][section][band];
+  if (!started) return chips.start;
 
+  const fixed = FIXED[lang];
   const opts = optionsIn(lastReply);
-  if (opts.length >= 2) {
-    const hint = lang === "en" ? (band === "14-17" ? "Hint" : "Give me a hint") : band === "14-17" ? "Pista" : "Dame una pista";
-    return [...opts, hint];
-  }
-  // Lo que Lumi propone para su propia pregunta: siempre hay algo que tocar sin escribir ni hablar.
+  if (opts.length >= 2) return [...opts, band === "14-17" ? fixed.hintShort : fixed.hint];
   if (proposed.length >= 2) return proposed;
-  if (section === "J" && /verdadero|falso/i.test(lastReply)) return ["Verdadero", "Falso", "Otro juego"];
-  if (section === "J" && /\btrue\b[\s\S]*\bfalse\b|\bfalse\b[\s\S]*\btrue\b/i.test(lastReply)) return ["True", "False", "Another game"];
-  return set.next;
+  if (section === "J" && TRUE_FALSE.test(lastReply)) return fixed.trueFalse;
+  return chips.next;
 }

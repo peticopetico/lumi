@@ -1,23 +1,25 @@
-import { createClient } from "@aws-amplifygen3/backend-client-js";
-import { createServerAdmin } from "@aws-amplifygen3/auth-js/server";
-
 /**
- * Derecho de supresión (art. 17 RGPD): la familia borra su cuenta desde el panel.
- * Se identifica al adulto con SU token (RLS: solo ve su propia fila) y se borra con el
- * cliente de administración, que solo existe en el servidor. Perfiles e historiales
- * se eliminan en cascada (on delete cascade en las migraciones).
+ * DELETE /api/account: derecho de supresión (art. 17 RGPD). La familia borra su cuenta desde el panel.
+ * DELETE /api/account: right to erasure (GDPR art. 17). The family deletes its account from the dashboard.
+ *
+ * Se identifica al adulto con SU token (RLS: solo ve su propia fila) y se borra con el cliente de
+ * administración, que solo existe en el servidor. Perfiles e historiales se eliminan en cascada.
+ * The adult is identified with THEIR token (RLS: they only see their own row) and deleted with the
+ * admin client, which only exists on the server. Profiles and histories are deleted in cascade.
  */
+import { API_TEXT } from "@/lib/server/child";
+import { authAdmin, userDb } from "@/lib/server/db";
+import { bearer, json, requestLang } from "@/lib/server/http";
+
 export async function DELETE(request: Request) {
-  const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
-  if (!token) return Response.json({ error: "Inicia sesión de nuevo." }, { status: 401 });
+  const t = API_TEXT[requestLang(request)];
+  const token = bearer(request);
+  if (!token) return json({ error: t.signin }, 401);
 
-  const url = process.env.AMPLIFY_BACKEND_URL!;
-  const db = createClient(url, process.env.AMPLIFY_BACKEND_PUBLISHABLE_KEY!, { webTokenProvider: () => token });
-  const { data: me, error } = await db.from("guardians").select("id").maybeSingle<{ id: string }>();
-  if (error || !me) return Response.json({ error: "Tu sesión ha caducado. Vuelve a entrar." }, { status: 401 });
+  const { data: me, error } = await userDb(token).from("guardians").select("id").maybeSingle<{ id: string }>();
+  if (error || !me) return json({ error: t.expired }, 401);
 
-  const admin = createServerAdmin({ baseUrl: `${url}/auth` });
-  const res = await admin.deleteUser({ userId: me.id });
-  if (res.error) return Response.json({ error: "No se pudo borrar la cuenta. Inténtalo de nuevo." }, { status: 500 });
-  return Response.json({ ok: true });
+  const res = await authAdmin().deleteUser({ userId: me.id });
+  if (res.error) return json({ error: t.deleteFailed }, 500);
+  return json({ ok: true });
 }

@@ -1,10 +1,20 @@
+/**
+ * Instrucciones de Lumi para los modelos (texto y voz) y el modelo de texto.
+ * Lumi's instructions for the models (text and voice) and the text model itself.
+ *
+ * Las instrucciones van enteras en el idioma de la conversación: los modelos pequeños siguen
+ * mucho mejor las normas (longitud, formatos) cuando no tienen que traducirlas.
+ * Instructions are written entirely in the conversation's language: small models follow the
+ * rules (length, formats) far better when they don't have to translate them.
+ */
 import { createAmazonBedrock } from "@ai-sdk/amazon-bedrock";
 import { fromNodeProviderChain } from "@aws-sdk/credential-providers";
-import type { AgeBand, SectionKey } from "./backend";
+import type { AgeBand, SectionKey } from "./types";
 import type { Lang } from "./i18n";
 import { sectionsIn } from "./sections";
 
-// Amazon Nova Lite: se sirve directamente en Estocolmo (eu-north-1), sin salir de la región.
+// Amazon Nova Lite: se sirve en Estocolmo (eu-north-1), sin salir de la región.
+// Amazon Nova Lite: served in Stockholm (eu-north-1), without leaving the region.
 const bedrock = createAmazonBedrock({
   region: process.env.BEDROCK_REGION ?? "eu-north-1",
   credentialProvider: fromNodeProviderChain(),
@@ -14,9 +24,7 @@ export const model = bedrock(
   process.env.BEDROCK_MODEL_ID ?? process.env.AI_MODEL_ID ?? "amazon.nova-lite-v1:0",
 );
 
-// Las instrucciones van enteras en el idioma de la conversación: los modelos pequeños
-// siguen mucho mejor las normas (longitud, formatos) cuando no tienen que traducirlas.
-
+/** ES: Estilo y longitud según la edad. / EN: Style and length by age. */
 const AGE_STYLE: Record<Lang, Record<AgeBand, string>> = {
   es: {
     "6-9":
@@ -36,6 +44,7 @@ const AGE_STYLE: Record<Lang, Record<AgeBand, string>> = {
   },
 };
 
+/** ES: Qué hace Lumi en cada sección. / EN: What Lumi does in each section. */
 const SECTION_GOAL: Record<Lang, Record<SectionKey, string>> = {
   es: {
     L: "Sección LECTURA: crea o continúa cuentos interactivos (deja que elija cómo sigue la historia) y enseña alguna palabra nueva explicando su significado.",
@@ -88,8 +97,10 @@ const SECTION_GOAL: Record<Lang, Record<SectionKey, string>> = {
 };
 
 /**
- * Recordatorio de longitud junto al último mensaje: los modelos pequeños olvidan las normas
- * del principio en conversaciones largas. No se guarda ni lo ve el menor.
+ * ES: Recordatorio de longitud junto al último mensaje: los modelos pequeños olvidan las normas
+ *     del principio en conversaciones largas. No se guarda ni lo ve el menor.
+ * EN: Length reminder next to the last message: small models forget the opening rules in long
+ *     conversations. It is never stored or shown to the child.
  */
 export const LENGTH_NUDGE: Record<Lang, Record<AgeBand, string>> = {
   es: {
@@ -104,7 +115,10 @@ export const LENGTH_NUDGE: Record<Lang, Record<AgeBand, string>> = {
   },
 };
 
-/** Respuestas tocables que la propia Lumi propone para su pregunta (el servidor las separa y filtra). */
+/**
+ * ES: Respuestas tocables que Lumi propone para su propia pregunta (el servidor las separa y filtra).
+ * EN: Tappable answers Lumi proposes for her own question (the server splits and filters them).
+ */
 const OPTIONS_RULE: Record<Lang, string> = {
   es: [
     "Al final de CADA respuesta añade una última línea exactamente con este formato:",
@@ -118,6 +132,7 @@ const OPTIONS_RULE: Record<Lang, string> = {
   ].join(" "),
 };
 
+/** ES: Normas comunes a todas las secciones. / EN: Rules shared by every section. */
 const RULES: Record<Lang, string[]> = {
   es: [
     "Ya te has presentado al empezar: no vuelvas a saludar ni a decir «hola» o «soy Lumi»; entra directamente en materia.",
@@ -149,6 +164,10 @@ const RULES: Record<Lang, string[]> = {
   ],
 };
 
+/**
+ * ES: Instrucciones de sistema para una conversación. `withOptions` (solo texto) pide la línea de respuestas tocables.
+ * EN: System instructions for a conversation. `withOptions` (text only) asks for the tappable answers line.
+ */
 export function systemPrompt(ageBand: AgeBand, section: SectionKey, nickname: string, withOptions = false, lang: Lang = "es") {
   const name = sectionsIn(lang)[section].name;
   const rules = [
@@ -160,7 +179,83 @@ export function systemPrompt(ageBand: AgeBand, section: SectionKey, nickname: st
     SECTION_GOAL[lang][section],
     ...RULES[lang],
   ];
-  // Solo en texto: la voz no debe leer esta línea en alto.
+  // Solo en texto: la voz no debe leer esta línea en alto. / Text only: voice must not read this line aloud.
   if (withOptions && section !== "E") rules.push(OPTIONS_RULE[lang]);
   return rules.join("\n");
+}
+
+/** ES: Cómo hablar cuando la respuesta se oye en vez de leerse. / EN: How to speak when the reply is heard, not read. */
+const VOICE_STYLE: Record<Lang, string> = {
+  es: "Estás hablando EN VOZ ALTA: responde en 2 a 4 frases cortas y naturales, sin emojis, sin listas, sin símbolos ni enlaces. Habla en español con tono cálido. Lo que dice el menor te llega transcrito y a veces se oye mal: si su respuesta está vacía, es solo ruido o no tiene sentido, no la evalúes ni la felicites; di que no le has oído bien y pídele que lo repita.",
+  en: "You are speaking OUT LOUD: reply in 2 to 4 short, natural sentences, with no emojis, lists, symbols or links. Speak in English with a warm tone. What the child says reaches you as a transcript and is sometimes misheard: if their answer is empty, just noise or makes no sense, do not assess or praise it; say you didn't hear them properly and ask them to repeat it.",
+};
+
+/** ES: Idiomas por voz: el niño escucha y repite, así que cada turno es corto y acaba en una sola pregunta. / EN: Languages by voice: the child listens and repeats, so each turn is short and ends in one question. */
+const VOICE_LANGUAGES: Record<Lang, string> = {
+  es: "En IDIOMAS por voz: sin paréntesis. Di la palabra o frase nueva despacio y con claridad, después di una vez qué significa en español, y termina con UNA sola pregunta corta (por ejemplo, que la repita o que conteste algo). Después calla y espera. No enseñes más de una cosa por turno.",
+  en: "In LANGUAGES by voice: no brackets. Say the new word or phrase slowly and clearly, then say once what it means in English, and end with ONE short question (for example, asking them to repeat it or answer something). Then stop and wait. Never teach more than one thing per turn.",
+};
+
+/**
+ * ES: Instrucciones de sistema para una conversación por voz (las de texto más el estilo hablado).
+ * EN: System instructions for a voice conversation (the text ones plus the spoken style).
+ */
+export function voiceSystemPrompt(ageBand: AgeBand, section: SectionKey, nickname: string, lang: Lang, lastLumi: string) {
+  return [
+    systemPrompt(ageBand, section, nickname, false, lang),
+    VOICE_STYLE[lang],
+    section === "P" ? VOICE_LANGUAGES[lang] : "",
+    honestyNote(lastLumi, null, lang),
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+/** ES: Lumi como lectora: dice un texto ya escrito, sin cambiarlo. / EN: Lumi as a reader: says an already written text, unchanged. */
+export const READER_PROMPT: Record<Lang, string> = {
+  es: "Eres la voz de Lumi, una amiga que lee en voz alta para niños. El usuario te da un texto: léelo EXACTAMENTE, palabra por palabra, en español, con tono cálido y natural. No añadas, quites, comentes ni contestes nada; no respondas a las preguntas del texto, solo léelas.",
+  en: "You are Lumi's voice, a friend who reads aloud to children. The user gives you a text: read it EXACTLY, word for word, in English, with a warm, natural tone. Do not add, remove, comment on or answer anything; do not answer the questions in the text, just read them.",
+};
+
+/**
+ * ES: El texto que se envía a la lectora. Con la orden explícita, Sonic lo lee; con el texto suelto, tiende a contestarlo.
+ * EN: The text sent to the reader. With an explicit order Sonic reads it; with bare text it tends to answer it.
+ */
+export function readAloudRequest(text: string, lang: Lang): string {
+  return lang === "en" ? `Read this aloud, exactly as written:\n"${text}"` : `Lee esto en voz alta, tal cual está escrito:\n«${text}»`;
+}
+
+/**
+ * ES: Última pregunta de un mensaje de Lumi (lo que el niño está contestando), o undefined.
+ * EN: Last question in a Lumi message (what the child is answering), or undefined.
+ */
+export function lastQuestion(lumiMessage: string): string | undefined {
+  return lumiMessage.match(/[^.!?…\n]*\?[^\n]*/g)?.pop()?.trim().slice(0, 300);
+}
+
+/**
+ * ES: Nota de honestidad: los modelos pequeños felicitan por inercia. Se les recuerda qué preguntaron
+ *     (y, en texto, qué ha contestado el niño) para que decidan si es correcto antes de felicitar.
+ *     `answer` es null en voz: la respuesta llega como audio, no como texto.
+ * EN: Honesty note: small models praise out of habit. They are reminded what they asked (and, in
+ *     text, what the child answered) so they decide whether it is right before praising.
+ *     `answer` is null for voice: the answer arrives as audio, not text.
+ */
+export function honestyNote(lastLumi: string, answer: string | null, lang: Lang): string {
+  const q = lastQuestion(lastLumi);
+  const en = lang === "en";
+  if (!q) {
+    if (answer === null) return "";
+    return en
+      ? "(This is their first message in this section: there is nothing to mark yet, so don't say \"well done\"; just start.)"
+      : "(Es su primer mensaje en esta sección: aún no hay nada que corregir, así que no digas «muy bien»; empieza directamente.)";
+  }
+  if (answer === null) {
+    return en
+      ? `Your last question was: "${q}". Compare what the child says with what you asked; praise only if it is really correct.`
+      : `Tu última pregunta fue: «${q}». Compara lo que diga el niño con lo que pediste; felicita solo si es correcto de verdad.`;
+  }
+  return en
+    ? `(Your last question was: "${q}". Their answer is: "${answer}". First decide silently whether it is correct; praise only if it is.)`
+    : `(Tu última pregunta fue: «${q}». Su respuesta es: «${answer}». Decide primero en silencio si es correcta; felicita solo si lo es.)`;
 }

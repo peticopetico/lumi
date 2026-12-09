@@ -1,26 +1,37 @@
 "use client";
 
+/**
+ * Lumi animada: flota, parpadea, se inclina hacia el dedo o el ratón, mueve la boca al hablar
+ * y salta al tocarla. Cambia de aspecto con la edad del niño.
+ * Animated Lumi: floats, blinks, leans towards the finger or mouse, moves her mouth when talking
+ * and hops when tapped. Her look changes with the child's age.
+ */
 import { useEffect, useRef, useState } from "react";
-import type { AgeBand } from "@/lib/backend";
+import type { Lang } from "@/lib/i18n";
+import type { AgeBand } from "@/lib/types";
 import { useLang } from "./LangProvider";
 
-/** Qué está haciendo Lumi. Lo decide la página del chat. */
+/** ES: Qué está haciendo Lumi (lo decide la pantalla). / EN: What Lumi is doing (the screen decides). */
 export type LumiMood = "idle" | "thinking" | "speaking" | "happy" | "surprised";
 
-/**
- * Imágenes por franja de edad (recortadas con design/recortar.py).
- * `blink` y `talk` son opcionales: si existen, Lumi parpadea y mueve la boca.
- */
-const ASSETS: Record<AgeBand, { base: string; blink?: string; talk?: string; ratio: number }> = {
-  "6-9": { base: "/lumi/lumi-6-9.webp", blink: "/lumi/lumi-6-9-blink.webp", talk: "/lumi/lumi-6-9-talk.webp", ratio: 632 / 356 },
-  "10-13": { base: "/lumi/lumi-10-13.webp", blink: "/lumi/lumi-10-13-blink.webp", talk: "/lumi/lumi-10-13-talk.webp", ratio: 916 / 365 },
-  "14-17": { base: "/lumi/lumi-14-17.webp", blink: "/lumi/lumi-14-17-blink.webp", talk: "/lumi/lumi-14-17-talk.webp", ratio: 946 / 362 },
+/** ES: Imágenes de una edad: base, ojos cerrados y boca abierta (design/recortar.py). / EN: One age's images: base, eyes closed and mouth open (design/recortar.py). */
+const images = (band: AgeBand, ratio: number) => ({
+  base: `/lumi/lumi-${band}.webp`,
+  blink: `/lumi/lumi-${band}-blink.webp`,
+  talk: `/lumi/lumi-${band}-talk.webp`,
+  ratio,
+});
+const ASSETS: Record<AgeBand, ReturnType<typeof images>> = {
+  "6-9": images("6-9", 632 / 356),
+  "10-13": images("10-13", 916 / 365),
+  "14-17": images("14-17", 946 / 362),
 };
 
 /**
- * Cuanto más pequeños, más saltarina; cuanto más mayores, más calmada.
- * `grow` escala la altura: Lumi es más alta en cada etapa. La altura base la pone el
- * contenedor con --lumi-h; el ancho sale de la proporción de cada imagen.
+ * ES: Cuanto más pequeños, más saltarina; cuanto más mayores, más calmada. `grow` escala la altura
+ *     (la base la pone el contenedor con --lumi-h; el ancho sale de la proporción de la imagen).
+ * EN: The younger the child, the bouncier; the older, the calmer. `grow` scales the height (the
+ *     container sets the base with --lumi-h; the width comes from the image's ratio).
  */
 const TEMPO: Record<AgeBand, { grow: number; float: string; hop: number }> = {
   "6-9": { grow: 0.86, float: "2.6s", hop: 14 },
@@ -28,14 +39,23 @@ const TEMPO: Record<AgeBand, { grow: number; float: string; hop: number }> = {
   "14-17": { grow: 1, float: "4.2s", hop: 6 },
 };
 
-const TAP_LINES = ["¡Hola! ✨", "¡Jiji, cosquillas!", "¿Jugamos?", "¡Estoy aquí!", "💡 ¡Tengo una idea!"];
+/** ES: Lo que dice Lumi al tocarla. / EN: What Lumi says when tapped. */
+const TAP_LINES: Record<Lang, string[]> = {
+  es: ["¡Hola! ✨", "¡Jiji, cosquillas!", "¿Jugamos?", "¡Estoy aquí!", "💡 ¡Tengo una idea!"],
+  en: ["Hi! ✨", "Hee hee, that tickles!", "Shall we play?", "I'm here!", "💡 I've got an idea!"],
+};
+
+const ARIA: Record<Lang, string> = {
+  es: "Lumi, tu compañera digital. Tócala para saludar.",
+  en: "Lumi, your digital companion. Tap her to say hello.",
+};
 
 interface Props {
   band: AgeBand;
   mood: LumiMood;
-  /** Se incrementa con cada palabra que dice la voz: mueve la boca. */
+  /** ES: Sube con cada palabra de la voz: mueve la boca. / EN: Increases with each spoken word: moves the mouth. */
   wordTick?: number;
-  /** Si se indica, manda sobre wordTick: boca abierta según el volumen real. */
+  /** ES: Si llega, manda sobre wordTick: boca según el volumen real. / EN: If given, overrides wordTick: mouth by real volume. */
   mouthOpen?: boolean;
   onTap?: (line: string) => void;
 }
@@ -45,15 +65,15 @@ export default function LumiAvatar({ band, mood, wordTick = 0, mouthOpen, onTap 
   const a = ASSETS[band];
   const t = TEMPO[band];
   const [blink, setBlink] = useState(false);
-  // Boca: con la voz de Sonic sigue el volumen real (mouthOpen); con la del
-  // navegador abre y cierra alternando con cada palabra.
+  // Boca: con Sonic sigue el volumen real (mouthOpen); con el navegador, alterna con cada palabra.
+  // Mouth: with Sonic it follows real volume (mouthOpen); with the browser, it alternates per word.
   const mouth = mood === "speaking" && (mouthOpen ?? wordTick % 2 === 1);
   const [tilt, setTilt] = useState({ x: 0, y: 0 });
   const [bubble, setBubble] = useState<string | null>(null);
   const [hop, setHop] = useState(0);
   const box = useRef<HTMLButtonElement>(null);
 
-  // Parpadeo a intervalos irregulares, como una persona.
+  // Parpadeo a intervalos irregulares, como una persona. / Blinks at irregular intervals, like a person.
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     const next = () => {
@@ -67,7 +87,7 @@ export default function LumiAvatar({ band, mood, wordTick = 0, mouthOpen, onTap 
     return () => clearTimeout(timer);
   }, []);
 
-  // Se inclina un poco hacia el ratón o el dedo.
+  // Se inclina un poco hacia el ratón o el dedo. / Leans slightly towards the mouse or finger.
   useEffect(() => {
     function move(e: PointerEvent) {
       const r = box.current?.getBoundingClientRect();
@@ -80,8 +100,10 @@ export default function LumiAvatar({ band, mood, wordTick = 0, mouthOpen, onTap 
     return () => window.removeEventListener("pointermove", move);
   }, []);
 
+  /** ES: Al tocarla: salta y dice algo. / EN: When tapped: hops and says something. */
   function tap() {
-    const line = TAP_LINES[Math.floor(Math.random() * TAP_LINES.length)];
+    const lines = TAP_LINES[lang];
+    const line = lines[Math.floor(Math.random() * lines.length)];
     setHop((h) => h + 1);
     setBubble(line);
     setTimeout(() => setBubble(null), 1800);
@@ -109,7 +131,7 @@ export default function LumiAvatar({ band, mood, wordTick = 0, mouthOpen, onTap 
         ref={box}
         type="button"
         onClick={tap}
-        aria-label={lang === "en" ? "Lumi, your digital companion. Tap her to say hello." : "Lumi, tu compañera digital. Tócala para saludar."}
+        aria-label={ARIA[lang]}
         className={`lumi-float block w-full cursor-pointer bg-transparent p-0 lumi-${mood}`}
       >
         <div
