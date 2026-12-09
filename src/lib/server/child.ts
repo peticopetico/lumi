@@ -9,7 +9,7 @@ import { asLang, type Lang } from "../i18n";
 import { isSection } from "../sections";
 import { dropEchoes } from "../text";
 import { userDb, type UserDb } from "./db";
-import { bearer, json, readJson } from "./http";
+import { bearer, json, readJson, requestLang } from "./http";
 
 /** ES: Mensajes de las rutas, en los dos idiomas. / EN: Route messages, in both languages. */
 export const API_TEXT = {
@@ -73,9 +73,11 @@ export async function openChildRequest(
   need: { section: boolean; voice: boolean },
 ): Promise<ChildRequest | Response> {
   const token = bearer(request);
-  if (!token) return json({ error: API_TEXT.es.signin }, 401);
+  // Antes de leer el cuerpo, el idioma sale de la cookie o del navegador. / Before reading the body, the language comes from the cookie or browser.
+  const early = API_TEXT[requestLang(request)];
+  if (!token) return json({ error: early.signin }, 401);
   const body = await readJson(request);
-  if (!body) return json({ error: API_TEXT.es.bad }, 400);
+  if (!body) return json({ error: early.bad }, 400);
 
   const lang = asLang(body.lang);
   const t = API_TEXT[lang];
