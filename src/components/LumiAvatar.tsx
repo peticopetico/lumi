@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { AgeBand } from "@/lib/backend";
+import { useLang } from "./LangProvider";
 
 /** Qué está haciendo Lumi. Lo decide la página del chat. */
 export type LumiMood = "idle" | "thinking" | "speaking" | "happy" | "surprised";
@@ -40,6 +41,7 @@ interface Props {
 }
 
 export default function LumiAvatar({ band, mood, wordTick = 0, mouthOpen, onTap }: Props) {
+  const { lang } = useLang();
   const a = ASSETS[band];
   const t = TEMPO[band];
   const [blink, setBlink] = useState(false);
@@ -107,7 +109,7 @@ export default function LumiAvatar({ band, mood, wordTick = 0, mouthOpen, onTap 
         ref={box}
         type="button"
         onClick={tap}
-        aria-label="Lumi, tu compañera digital. Tócala para saludar."
+        aria-label={lang === "en" ? "Lumi, your digital companion. Tap her to say hello." : "Lumi, tu compañera digital. Tócala para saludar."}
         className={`lumi-float block w-full cursor-pointer bg-transparent p-0 lumi-${mood}`}
       >
         <div

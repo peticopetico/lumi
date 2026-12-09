@@ -1,6 +1,7 @@
 "use client";
 
 import type { AgeBand } from "./backend";
+import type { Lang } from "./i18n";
 
 /**
  * Voz de Lumi con la síntesis del navegador (gratis, sin enviar texto a AWS).
@@ -17,6 +18,14 @@ const PREFERENCIA = [
 
 // Voces masculinas conocidas que nunca deben usarse para Lumi.
 const MASCULINAS = /(^Google español$|Pablo|Jorge|Alvaro|Álvaro|Raul|Raúl|Enrique|Diego|Carlos|Miguel|Dario|Darío|Gerardo|Jose|José)/i;
+
+// En inglés: las "Natural" de Edge, luego las de Google y las de Windows o macOS.
+const PREFERENCIA_EN = [
+  /Natural.*(Aria|Jenny|Ava|Emma|Michelle|Ana|Sonia|Libby|Maisie|Natasha|Clara)/i,
+  /Google (US|UK) English Female|Google US English/i,
+  /(Samantha|Zira|Hazel|Susan|Karen|Moira|Tessa|Serena|Victoria|Fiona)/i,
+];
+const MASCULINAS_EN = /(Google UK English Male|David|Mark|George|Guy|Ryan|Thomas|Daniel|Alex|Fred|Oliver|Arthur|Christopher|Eric|Roger|Steffan)/i;
 
 /** Más aguda y alegre de pequeña; natural de mayor. */
 const TONO: Record<AgeBand, { pitch: number; rate: number }> = {
@@ -40,13 +49,14 @@ if (voiceSupported()) {
   window.speechSynthesis.addEventListener("voiceschanged", loadVoices);
 }
 
-function bestVoice(): SpeechSynthesisVoice | undefined {
-  const es = voices.filter((v) => v.lang.toLowerCase().startsWith("es") && !MASCULINAS.test(v.name));
-  for (const re of PREFERENCIA) {
-    const v = es.find((x) => re.test(x.name));
+function bestVoice(lang: Lang): SpeechSynthesisVoice | undefined {
+  const male = lang === "en" ? MASCULINAS_EN : MASCULINAS;
+  const mine = voices.filter((v) => v.lang.toLowerCase().startsWith(lang) && !male.test(v.name));
+  for (const re of lang === "en" ? PREFERENCIA_EN : PREFERENCIA) {
+    const v = mine.find((x) => re.test(x.name));
     if (v) return v;
   }
-  return es[0];
+  return mine[0];
 }
 
 /**
@@ -115,10 +125,10 @@ export function stopSpeaking() {
   if (voiceSupported()) window.speechSynthesis.cancel();
 }
 
-export function speakAs(band: AgeBand, text: string, h: SpeakHandlers = {}) {
+export function speakAs(band: AgeBand, text: string, h: SpeakHandlers = {}, lang: Lang = "es") {
   stopSpeaking();
   const id = session;
-  const voice = bestVoice();
+  const voice = bestVoice(lang);
   const { pitch, rate } = TONO[band];
   const parts = segments(text);
   let flap: ReturnType<typeof setInterval> | null = null;
@@ -138,7 +148,7 @@ export function speakAs(band: AgeBand, text: string, h: SpeakHandlers = {}) {
     const seg = parts[i];
     const u = new SpeechSynthesisUtterance(seg.text);
     if (voice) u.voice = voice;
-    u.lang = voice?.lang ?? "es-ES";
+    u.lang = voice?.lang ?? (lang === "en" ? "en-GB" : "es-ES");
     // Entonación: algo más alta en preguntas y exclamaciones, otra voz en los
     // diálogos de los cuentos, y un ritmo que varía un poco entre frases.
     const asks = /[?!]$/.test(seg.text) || /^[¿¡]/.test(seg.text);

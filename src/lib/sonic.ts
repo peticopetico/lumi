@@ -18,7 +18,11 @@ import { NodeHttp2Handler } from "@smithy/node-http-handler";
 
 const REGION = process.env.BEDROCK_REGION ?? "eu-north-1";
 const MODEL_ID = process.env.SONIC_MODEL_ID ?? "amazon.nova-2-sonic-v1:0";
-const VOICE_ID = process.env.SONIC_VOICE_ID ?? "lupe"; // español, voz femenina
+/** Voz femenina de Lumi en cada idioma. */
+export const SONIC_VOICE = {
+  es: process.env.SONIC_VOICE_ID ?? "lupe",
+  en: process.env.SONIC_VOICE_ID_EN ?? "tiffany",
+} as const;
 const IN_RATE = 16000;
 export const OUT_RATE = 24000;
 const CHUNK_BYTES = 1024; // 32 ms de audio a 16 kHz y 16 bits
@@ -70,7 +74,7 @@ const ev = (event: unknown) => ({ chunk: { bytes: enc.encode(JSON.stringify({ ev
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function sonicTurn(
-  opts: { system: string; history: HistoryItem[]; pcm16k: Buffer; maxTokens: number },
+  opts: { system: string; history: HistoryItem[]; pcm16k: Buffer; maxTokens: number; voiceId?: string },
   h: SonicHandlers,
 ): Promise<SonicResult> {
   const promptName = randomUUID();
@@ -92,7 +96,7 @@ export async function sonicTurn(
           sampleRateHertz: OUT_RATE,
           sampleSizeBits: 16,
           channelCount: 1,
-          voiceId: VOICE_ID,
+          voiceId: opts.voiceId ?? SONIC_VOICE.es,
           encoding: "base64",
           audioType: "SPEECH",
         },

@@ -1,4 +1,5 @@
 import type { AgeBand, SectionKey } from "./backend";
+import type { Lang } from "./i18n";
 
 export const SECTIONS: Record<
   SectionKey,
@@ -67,3 +68,26 @@ export const AGE_BANDS: Record<AgeBand, { label: string; maxOutputTokens: number
   "10-13": { label: "10 a 13 años", maxOutputTokens: 300 },
   "14-17": { label: "14 a 17 años", maxOutputTokens: 450 },
 };
+
+/** Nombre y descripción de cada sección en inglés (la letra y los colores no cambian). */
+const SECTIONS_EN: Record<SectionKey, { name: string; tagline: string }> = {
+  L: { name: "Reading", tagline: "Stories, interactive tales and new words to discover together." },
+  U: { name: "Universe", tagline: "Curious questions about space, nature and how the world works." },
+  M: { name: "Magic", tagline: "Imagination, creative games and answers that spark fantasy." },
+  I: { name: "Wits", tagline: "Riddles, simple challenges and help to think for themselves." },
+  P: { name: "Languages", tagline: "Practise Spanish and other languages by playing and chatting, at their own pace." },
+  E: { name: "School quiz", tagline: "School trivia by age: science, geography, history, maths and more, with an explanation for every answer." },
+  J: { name: "Games", tagline: "Turn-based mini-games with points: guess the animal, hangman, true or false, emoji riddles…" },
+};
+
+/** Las secciones en el idioma pedido. */
+export function sectionsIn(lang: Lang): typeof SECTIONS {
+  if (lang === "es") return SECTIONS;
+  return Object.fromEntries(
+    (Object.keys(SECTIONS) as SectionKey[]).map((k) => [k, { ...SECTIONS[k], ...SECTIONS_EN[k] }]),
+  ) as typeof SECTIONS;
+}
+
+const AGE_LABEL_EN: Record<AgeBand, string> = { "6-9": "ages 6 to 9", "10-13": "ages 10 to 13", "14-17": "ages 14 to 17" };
+
+export const ageLabel = (band: AgeBand, lang: Lang) => (lang === "en" ? AGE_LABEL_EN[band] : AGE_BANDS[band].label);

@@ -1,14 +1,91 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { backend, CHILD_KEY, sessionToken, type Child, type SectionKey } from "@/lib/backend";
 import { suggestionsFor } from "@/lib/suggestions";
-import { SECTIONS } from "@/lib/sections";
+import { sectionsIn } from "@/lib/sections";
 import LumiAvatar, { type LumiMood } from "@/components/LumiAvatar";
 import { speakAs, stopSpeaking, voiceSupported } from "@/lib/voice";
 import { pcmToBase64, startRecording, StreamPlayer, type Recording } from "@/lib/talk";
+import { useLang } from "@/components/LangProvider";
+import type { Lang } from "@/lib/i18n";
+
+const T = {
+  es: {
+    hi: (n: string) => `¡Hola, ${n}! 🌟`,
+    greet: (n: string) => `¡Hola, ${n}! Soy Lumi. ¿Qué quieres hacer hoy?`,
+    sub: "Soy Lumi. ¿Qué quieres hacer hoy?",
+    open: { L: "¡A leer! 📚", U: "¡A explorar! 🪐", M: "¡A imaginar! ✨", I: "¡A pensar! 🧩", P: "¡A practicar idiomas! 🌍", E: "¡A estudiar! 🎓", J: "¡A jugar! 🎮" } as Record<SectionKey, string>,
+    panel: "Panel familiar",
+    mic: "Necesito permiso para usar el micrófono. Pídeselo a un adulto. 🎤",
+    cantTalk: "No puedo hablar ahora.",
+    unheard: "🎤 (no te he oído bien)",
+    oops: "Ups, algo ha fallado.",
+    offline: "No puedo conectarme ahora. Prueba otra vez.",
+    star: (n: number) => `✨ ¡Ha nacido una estrella en tu cielo! Ya tienes ${n}.`,
+    skyFirst: "Mi cielo: ¡tu primera estrella te espera!",
+    sky: (n: number) => `Mi cielo: ${n} ${n === 1 ? "estrella" : "estrellas"}`,
+    skyDots: (n: number) => `${n} de 5 luces para la próxima estrella`,
+    skyHow: "Cada pregunta enciende una luz. Con 5 luces nace una estrella.",
+    change: "Cambiar",
+    changeTitle: "Cambiar de sección",
+    changeAria: (s: string) => `Sección ${s}. Tocar para cambiar de sección`,
+    mute: "Silenciar a Lumi",
+    unmute: "Activar la voz de Lumi",
+    voiceOn: "Voz sí",
+    voiceOff: "Voz no",
+    holdAria: "Mantén pulsado para hablar con Lumi",
+    holdTitle: "Mantén pulsado para hablar",
+    listening: "Te escucho",
+    hold: "Mantén y habla",
+    listen: "Escuchar",
+    thinking: "Lumi está pensando… 💭",
+    quick: "Respuestas rápidas",
+    typeMic: "Escribe aquí… o mantén 🎤",
+    type: "Escribe aquí…",
+    yourMsg: "Tu mensaje",
+    send: "Enviar",
+    recHint: "Te escucho… suelta cuando acabes (máx. 15 s)",
+  },
+  en: {
+    hi: (n: string) => `Hi, ${n}! 🌟`,
+    greet: (n: string) => `Hi, ${n}! I'm Lumi. What would you like to do today?`,
+    sub: "I'm Lumi. What would you like to do today?",
+    open: { L: "Let's read! 📚", U: "Let's explore! 🪐", M: "Let's imagine! ✨", I: "Let's think! 🧩", P: "Let's practise languages! 🌍", E: "Let's learn! 🎓", J: "Let's play! 🎮" } as Record<SectionKey, string>,
+    panel: "Family dashboard",
+    mic: "I need permission to use the microphone. Ask an adult. 🎤",
+    cantTalk: "I can't talk right now.",
+    unheard: "🎤 (I couldn't hear you well)",
+    oops: "Oops, something went wrong.",
+    offline: "I can't connect right now. Try again.",
+    star: (n: number) => `✨ A star was born in your sky! You have ${n} now.`,
+    skyFirst: "My sky: your first star is waiting!",
+    sky: (n: number) => `My sky: ${n} ${n === 1 ? "star" : "stars"}`,
+    skyDots: (n: number) => `${n} of 5 lights until the next star`,
+    skyHow: "Every question lights up a light. 5 lights make a star.",
+    change: "Change",
+    changeTitle: "Change section",
+    changeAria: (s: string) => `${s} section. Tap to change section`,
+    mute: "Mute Lumi",
+    unmute: "Turn Lumi's voice on",
+    voiceOn: "Voice on",
+    voiceOff: "Voice off",
+    holdAria: "Press and hold to talk to Lumi",
+    holdTitle: "Press and hold to talk",
+    listening: "Listening",
+    hold: "Hold and talk",
+    listen: "Listen",
+    thinking: "Lumi is thinking… 💭",
+    quick: "Quick replies",
+    typeMic: "Type here… or hold 🎤",
+    type: "Type here…",
+    yourMsg: "Your message",
+    send: "Send",
+    recHint: "I'm listening… let go when you're done (15 s max)",
+  },
+} satisfies Record<Lang, unknown>;
 
 interface Bubble {
   from: "child" | "lumi";
@@ -43,7 +120,7 @@ function place(deg: number, rx: number, ry: number): React.CSSProperties {
 }
 
 /** Mi cielo: progreso que solo suma (sin rachas ni castigos). */
-function SkyMeter({ lights }: { lights: number }) {
+function SkyMeter({ lights, t }: { lights: number; t: (typeof T)[Lang] }) {
   const stars = Math.floor(lights / 5);
   const toNext = lights % 5;
   return (
@@ -53,14 +130,14 @@ function SkyMeter({ lights }: { lights: number }) {
       </svg>
       <div className="flex-1">
         <div className="text-sm font-extrabold text-white">
-          {stars === 0 ? "Mi cielo: ¡tu primera estrella te espera!" : `Mi cielo: ${stars} ${stars === 1 ? "estrella" : "estrellas"}`}
+          {stars === 0 ? t.skyFirst : t.sky(stars)}
         </div>
-        <div className="mt-1.5 flex gap-1.5" aria-label={`${toNext} de 5 luces para la próxima estrella`}>
+        <div className="mt-1.5 flex gap-1.5" aria-label={t.skyDots(toNext)}>
           {[0, 1, 2, 3, 4].map((i) => (
             <span key={i} className={`sky-dot ${i < toNext ? "sky-on" : ""}`} />
           ))}
         </div>
-        <div className="mt-1 text-xs text-slate-400">Cada pregunta enciende una luz. Con 5 luces nace una estrella.</div>
+        <div className="mt-1 text-xs text-slate-400">{t.skyHow}</div>
       </div>
     </div>
   );
@@ -68,7 +145,16 @@ function SkyMeter({ lights }: { lights: number }) {
 
 export default function LumiChat() {
   const router = useRouter();
-  const [child, setChild] = useState<Child | null>(null);
+  const { lang } = useLang();
+  const t = T[lang];
+  const SECTIONS = sectionsIn(lang);
+  // El perfil elegido en el panel vive en sessionStorage (solo existe en el navegador: en el servidor es null).
+  const rawChild = useSyncExternalStore(
+    () => () => {},
+    () => sessionStorage.getItem(CHILD_KEY),
+    () => null,
+  );
+  const child = useMemo(() => (rawChild ? (JSON.parse(rawChild) as Child) : null), [rawChild]);
   const [section, setSection] = useState<SectionKey | null>(null);
   const [bubbles, setBubbles] = useState<Bubble[]>([]);
   const [text, setText] = useState("");
@@ -104,7 +190,7 @@ export default function LumiChat() {
       rec.current = await startRecording(15, setMicLevel);
     } catch {
       setTalk("off");
-      setBubbles((b) => [...b, { from: "lumi", text: "Necesito permiso para usar el micrófono. Pídeselo a un adulto. 🎤" }]);
+      setBubbles((b) => [...b, { from: "lumi", text: t.mic }]);
     }
   }
 
@@ -128,11 +214,13 @@ export default function LumiChat() {
       const res = await fetch("/api/voice", {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
-        body: JSON.stringify({ childId: child.id, section, audio: pcmToBase64(pcm) }),
+        body: JSON.stringify({ childId: child.id, section, audio: pcmToBase64(pcm), lang }),
       });
       if (!res.ok || !res.body) {
-        const data = (await res.json().catch(() => ({}))) as { error?: string; reply?: string };
-        throw new Error(data.reply ?? data.error ?? "No puedo hablar ahora.");
+        const data = (await res.json().catch(() => ({}))) as { error?: string; reply?: string; silent?: boolean };
+        // No se oyó voz: el globo del niño lo dice, y Lumi pide que lo repita (sin inventarse una respuesta).
+        if (data.silent) setBubbles((b) => replaceLastChild(b, t.unheard));
+        throw new Error(data.reply ?? data.error ?? t.cantTalk);
       }
       const p = new StreamPlayer(24000);
       player.current = p;
@@ -158,7 +246,7 @@ export default function LumiChat() {
           if (!line) continue;
           const m = JSON.parse(line) as { type: string; text?: string; data?: string; reply?: string; blocked?: boolean; error?: string };
           if (m.type === "transcript") {
-            setBubbles((b) => replaceLastChild(b, m.text ? `🎤 ${m.text}` : "🎤 (no te he oído bien)"));
+            setBubbles((b) => replaceLastChild(b, m.text ? `🎤 ${m.text}` : t.unheard));
           } else if (m.type === "text" && m.text) {
             lumiText += (lumiText ? " " : "") + m.text.trim();
             setBubbles((b) => upsertLumi(b, lumiText, false));
@@ -187,34 +275,35 @@ export default function LumiChat() {
       p.finish();
     } catch (e) {
       player.current?.stop();
-      setBubbles((b) => [...b, { from: "lumi", text: e instanceof Error ? e.message : "No puedo hablar ahora." }]);
-      moodFor("surprised", 1400);
+      const msg = e instanceof Error ? e.message : t.cantTalk;
+      setBubbles((b) => [...b, { from: "lumi", text: msg }]);
       setTalk("off");
+      // El niño está hablando, no leyendo: Lumi también lo dice en voz alta.
+      speak(msg);
     }
   }
 
   useEffect(() => {
-    const raw = sessionStorage.getItem(CHILD_KEY);
-    if (!raw) {
-      router.replace("/panel");
-      return;
-    }
-    const c = JSON.parse(raw) as Child;
-    setChild(c);
+    if (!sessionStorage.getItem(CHILD_KEY)) router.replace("/panel");
+  }, [router]);
+
+  const childId = child?.id;
+  useEffect(() => {
+    if (childId === undefined) return;
     void backend()
       .from("messages")
       .select("id", { count: "exact", head: true })
-      .eq("child_id", c.id)
+      .eq("child_id", childId)
       .eq("role", "child")
       .then(({ count }) => setLights(count ?? 0));
-  }, [router]);
+  }, [childId]);
 
   /** Suma una luz y celebra cuando nace una estrella. */
   function addLight() {
     setLights((n) => {
       const next = (n ?? 0) + 1;
       if (next % 5 === 0) {
-        setCheer(`✨ ¡Ha nacido una estrella en tu cielo! Ya tienes ${next / 5}.`);
+        setCheer(t.star(next / 5));
         setTimeout(() => setCheer(""), 3800);
       }
       return next;
@@ -246,7 +335,7 @@ export default function LumiChat() {
   useEffect(() => {
     if (!child || section || greeted.current) return;
     greeted.current = true;
-    speak(`¡Hola, ${child.nickname}! Soy Lumi. ¿Qué quieres hacer hoy?`);
+    speak(t.greet(child.nickname));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [child, section]);
 
@@ -284,11 +373,16 @@ export default function LumiChat() {
     stopTimers();
     const said = clean(text);
     if (withVoice && child && voiceSupported()) {
-      speakAs(child.age_band, said, {
-        onStart: () => setMood("speaking"),
-        onWord: () => setWordTick((n) => n + 1),
-        onEnd: () => setMood("idle"),
-      });
+      speakAs(
+        child.age_band,
+        said,
+        {
+          onStart: () => setMood("speaking"),
+          onWord: () => setWordTick((n) => n + 1),
+          onEnd: () => setMood("idle"),
+        },
+        lang,
+      );
       return;
     }
     stopSpeaking();
@@ -306,17 +400,8 @@ export default function LumiChat() {
 
   function pick(s: SectionKey) {
     setSection(s);
-    const hello: Record<SectionKey, string> = {
-      L: "¡A leer! 📚",
-      U: "¡A explorar! 🪐",
-      M: "¡A imaginar! ✨",
-      I: "¡A pensar! 🧩",
-      P: "¡A practicar idiomas! 🌍",
-      E: "¡A estudiar! 🎓",
-      J: "¡A jugar! 🎮",
-    };
-    setBubbles([{ from: "lumi", text: hello[s] }]);
-    speak(hello[s]);
+    setBubbles([{ from: "lumi", text: t.open[s] }]);
+    speak(t.open[s]);
   }
 
   async function send(e: React.FormEvent) {
@@ -337,10 +422,10 @@ export default function LumiChat() {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
-        body: JSON.stringify({ childId: child.id, section, text: msg }),
+        body: JSON.stringify({ childId: child.id, section, text: msg, lang }),
       });
       const data = (await res.json()) as { reply?: string; error?: string; blocked?: boolean; options?: string[] };
-      const reply = data.reply ?? data.error ?? "Ups, algo ha fallado.";
+      const reply = data.reply ?? data.error ?? t.oops;
       setBubbles((b) => [...b, { from: "lumi", text: reply, blocked: data.blocked, options: data.options }]);
       if (data.blocked || !data.reply) moodFor("surprised", 1600);
       else {
@@ -348,7 +433,7 @@ export default function LumiChat() {
         speak(reply);
       }
     } catch {
-      setBubbles((b) => [...b, { from: "lumi", text: "No puedo conectarme ahora. Prueba otra vez." }]);
+      setBubbles((b) => [...b, { from: "lumi", text: t.offline }]);
       moodFor("surprised", 1600);
     } finally {
       setBusy(false);
@@ -371,8 +456,8 @@ export default function LumiChat() {
   if (!section) {
     return (
       <div className="mx-auto w-full max-w-4xl px-4 py-8 text-center">
-        <h1 className="text-3xl font-extrabold text-aurora sm:text-4xl">¡Hola, {child.nickname}! 🌟</h1>
-        <p className="mt-1 text-lg text-slate-300">Soy Lumi. ¿Qué quieres hacer hoy?</p>
+        <h1 className="text-3xl font-extrabold text-aurora sm:text-4xl">{t.hi(child.nickname)}</h1>
+        <p className="mt-1 text-lg text-slate-300">{t.sub}</p>
         <div className="orbit orbit-home mt-2">
           <div className="orbit-center">{avatar}</div>
           {(Object.keys(SECTIONS) as SectionKey[]).filter((k) => child.sections.includes(k)).map((k, i, all) => {
@@ -397,9 +482,9 @@ export default function LumiChat() {
             );
           })}
         </div>
-        {lights !== null && <SkyMeter lights={lights} />}
+        {lights !== null && <SkyMeter lights={lights} t={t} />}
         <Link href="/panel" className="mt-6 inline-block text-sm text-slate-400 underline">
-          Panel familiar
+          {t.panel}
         </Link>
       </div>
     );
@@ -421,26 +506,26 @@ export default function LumiChat() {
               setMood("idle");
               setSection(null);
             }}
-            title="Cambiar de sección"
-            aria-label={`Sección ${s.name}. Tocar para cambiar de sección`}
+            title={t.changeTitle}
+            aria-label={t.changeAria(s.name)}
             className={`orb orb-sm orb-${section}`}
             style={{ ...(tall ? place(240, 200, 202) : place(205, 135, 135)), ["--delay" as string]: "-0.6s", ["--dur" as string]: "3.8s" }}
           >
             <span className="orb-emoji">{s.emoji}</span>
-            <span className="orb-name">Cambiar</span>
+            <span className="orb-name">{t.change}</span>
           </button>
           <button
             onClick={() => {
               if (voice) stopSpeaking();
               setVoice(!voice);
             }}
-            title={voice ? "Silenciar a Lumi" : "Activar la voz de Lumi"}
+            title={voice ? t.mute : t.unmute}
             aria-pressed={voice}
             className="orb orb-sm orb-voice"
             style={{ ...(tall ? place(-60, 200, 202) : place(-25, 135, 135)), ["--delay" as string]: "-1.7s", ["--dur" as string]: "4.3s" }}
           >
             <span className="orb-emoji">{voice ? "🔊" : "🔇"}</span>
-            <span className="orb-name">{voice ? "Voz sí" : "Voz no"}</span>
+            <span className="orb-name">{voice ? t.voiceOn : t.voiceOff}</span>
           </button>
           {canTalk && (
             <button
@@ -453,13 +538,13 @@ export default function LumiChat() {
               onPointerCancel={() => void talkEnd()}
               onContextMenu={(e) => e.preventDefault()}
               disabled={busy || talk === "waiting" || talk === "playing"}
-              aria-label="Mantén pulsado para hablar con Lumi"
-              title="Mantén pulsado para hablar"
+              aria-label={t.holdAria}
+              title={t.holdTitle}
               className={`orb orb-lg orb-mic ${talk === "recording" ? "orb-rec" : ""}`}
               style={{ ...place(90, 0, tall ? 215 : 200), ["--lvl" as string]: micLevel, ["--delay" as string]: "-1.1s", ["--dur" as string]: "3.4s" }}
             >
               <span className="orb-emoji">{talk === "waiting" ? "⏳" : talk === "playing" ? "🔊" : "🎤"}</span>
-              <span className="orb-name">{talk === "recording" ? "Te escucho" : "Mantén y habla"}</span>
+              <span className="orb-name">{talk === "recording" ? t.listening : t.hold}</span>
             </button>
           )}
         </div>
@@ -476,12 +561,12 @@ export default function LumiChat() {
               >
                 {b.text.replace(/[*#_`]+/g, "")}
                 {b.from === "lumi" && (
-                  <button onClick={() => speak(b.text, true)} className="ml-2 align-middle text-base" aria-label="Escuchar">🔊</button>
+                  <button onClick={() => speak(b.text, true)} className="ml-2 align-middle text-base" aria-label={t.listen}>🔊</button>
                 )}
               </div>
             </div>
           ))}
-          {busy && <div className="text-slate-400">Lumi está pensando… 💭</div>}
+          {busy && <div className="text-slate-400">{t.thinking}</div>}
         </div>
 
         {cheer && (
@@ -490,8 +575,8 @@ export default function LumiChat() {
           </div>
         )}
         {!busy && talk === "off" && bubbles[bubbles.length - 1]?.from === "lumi" && (
-          <div className="mt-3 flex flex-wrap gap-2" aria-label="Respuestas rápidas">
-            {suggestionsFor(section, child.age_band, bubbles.length > 1, bubbles[bubbles.length - 1]?.text, bubbles[bubbles.length - 1]?.options).map((q) => (
+          <div className="mt-3 flex flex-wrap gap-2" aria-label={t.quick}>
+            {suggestionsFor(section, child.age_band, bubbles.length > 1, bubbles[bubbles.length - 1]?.text, bubbles[bubbles.length - 1]?.options, lang).map((q) => (
               <button key={q} type="button" onClick={() => void ask(q)} className={`chip chip-${section}`}>
                 {q}
               </button>
@@ -503,14 +588,14 @@ export default function LumiChat() {
             value={text}
             onChange={(e) => setText(e.target.value)}
             maxLength={500}
-            placeholder={canTalk ? "Escribe aquí… o mantén 🎤" : "Escribe aquí…"}
+            placeholder={canTalk ? t.typeMic : t.type}
             className="input text-lg"
-            aria-label="Tu mensaje"
+            aria-label={t.yourMsg}
           />
-          <button type="submit" disabled={busy || talk !== "off" || !text.trim()} className="btn-primary">Enviar</button>
+          <button type="submit" disabled={busy || talk !== "off" || !text.trim()} className="btn-primary">{t.send}</button>
         </form>
         {talk === "recording" && (
-          <p className="mt-1 text-center text-xs text-slate-400">Te escucho… suelta cuando acabes (máx. 15 s)</p>
+          <p className="mt-1 text-center text-xs text-slate-400">{t.recHint}</p>
         )}
       </div>
     </div>

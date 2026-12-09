@@ -201,7 +201,8 @@ input[type="checkbox"] { accent-color: #f472b6; }
 .orb-rec { scale: 1.12; --c1: #f472b6; --c2: #67e8f9; animation-duration: 1.2s; }
 
 /* ---------- Chat: altura de pantalla, solo se desplazan los mensajes ---------- */
-.chat-shell { height: calc(100dvh - 1.6rem); }
+/* Altura de la pantalla menos la barra superior (aviso de beta 1.6rem + navegación 3rem). */
+.chat-shell { height: calc(100dvh - 4.6rem); }
 .chat-lumi { flex-shrink: 0; display: flex; justify-content: center; align-items: center; }
 /* La columna de Lumi reserva su hueco y el anillo se escala (--fit, calculado en la página) para llenarlo. */
 .chat-lumi .orbit { zoom: var(--fit, 1); }

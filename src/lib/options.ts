@@ -4,8 +4,9 @@
  */
 export function splitOptions(raw: string): { text: string; options: string[] } {
   // El modelo a veces la pega a la última frase en vez de ponerla en su línea: vale en cualquier sitio.
-  const m = raw.match(/\**\s*OPCIONES\s*\**\s*:\s*([^\n]*)\s*$/i);
-  if (!m || m.index === undefined) return { text: raw.replace(/\**\s*OPCIONES\s*\**\s*:?\s*$/i, "").trim(), options: [] };
+  // «OPCIONES» en castellano, «OPTIONS» en inglés.
+  const m = raw.match(/\**\s*(?:OPCIONES|OPTIONS)\s*\**\s*:\s*([^\n]*)\s*$/i);
+  if (!m || m.index === undefined) return { text: raw.replace(/\**\s*(?:OPCIONES|OPTIONS)\s*\**\s*:?\s*$/i, "").trim(), options: [] };
   const seen = new Set<string>();
   const options = m[1]
     .split("|")
