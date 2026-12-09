@@ -173,6 +173,8 @@ export default function LumiChat() {
   const [mouthOpen, setMouthOpen] = useState<boolean | undefined>(undefined);
   const rec = useRef<Recording | null>(null);
   const player = useRef<StreamPlayer | null>(null);
+  const sayId = useRef(0);
+  const sayCache = useRef(new Map<string, string[]>());
   const recStart = useRef(0);
   /** Luces encendidas: una por cada mensaje del niño. Cada 5 luces nace una estrella. Solo suma: nunca castiga. */
   const [lights, setLights] = useState<number | null>(null);
@@ -181,6 +183,7 @@ export default function LumiChat() {
   /** Mantener pulsado: empieza a grabar. */
   async function talkStart() {
     if (!child || !section || busy || talk !== "off") return;
+    sayId.current++;
     stopSpeaking();
     player.current?.stop();
     try {
@@ -349,6 +352,7 @@ export default function LumiChat() {
     () => () => {
       if (moodTimer.current) clearTimeout(moodTimer.current);
       if (flapTimer.current) clearInterval(flapTimer.current);
+      sayId.current++;
       stopSpeaking();
       rec.current?.cancel();
       player.current?.stop();
@@ -368,10 +372,104 @@ export default function LumiChat() {
     moodTimer.current = setTimeout(() => setMood("idle"), ms);
   }
 
+  /**
+   * Lumi habla con su voz de Nova Sonic, la misma de las conversaciones por micrófono, para que
+   * no cambie entre el saludo y las respuestas. Las frases ya leídas se guardan en memoria
+   * (las presentaciones de sección se repiten mucho) y no vuelven a pedirse.
+   * Devuelve false si no ha podido (sin red, sin permiso de voz...).
+   */
+  async function sonicSay(said: string): Promise<boolean> {
+    if (!child?.voice_enabled) return false;
+    const id = ++sayId.current;
+    const key = `${lang}|${said}`;
+    let chunks = sayCache.current.get(key);
+    let res: Response | null = null;
+    if (!chunks) {
+      try {
+        const token = await sessionToken();
+        if (!token || id !== sayId.current) return id !== sayId.current;
+        res = await fetch("/api/speak", {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+          body: JSON.stringify({ childId: child.id, text: said.slice(0, 700), lang }),
+        });
+      } catch {
+        return false;
+      }
+      if (!res.ok || !res.body) return false;
+    }
+    if (id !== sayId.current) return true; // ya habla otra frase
+    player.current?.stop();
+    const p = new StreamPlayer(24000);
+    player.current = p;
+    p.onSyllable = (open) => setMouthOpen(open);
+    p.onEnd = () => {
+      setMouthOpen(undefined);
+      setMood("idle");
+    };
+    const start = () => {
+      setMood("speaking");
+    };
+    if (chunks) {
+      start();
+      chunks.forEach((c) => p.push(c));
+      p.finish();
+      return true;
+    }
+    chunks = [];
+    const reader = res!.body!.getReader();
+    const dec = new TextDecoder();
+    let buf = "";
+    let ok = true;
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let nl: number;
+        while ((nl = buf.indexOf("\n")) >= 0) {
+          const line = buf.slice(0, nl);
+          buf = buf.slice(nl + 1);
+          if (!line) continue;
+          const m = JSON.parse(line) as { type: string; data?: string; stopped?: boolean };
+          if (m.type === "audio" && m.data) {
+            if (id !== sayId.current) continue;
+            if (!chunks.length) start();
+            chunks.push(m.data);
+            p.push(m.data);
+          } else if (m.type === "error") ok = false;
+          else if (m.type === "done" && m.stopped) ok = false; // lectura incompleta: no se guarda
+        }
+      }
+    } catch {
+      ok = false;
+    }
+    p.finish();
+    if (!chunks.length) return id !== sayId.current;
+    if (ok) {
+      if (sayCache.current.size > 60) sayCache.current.clear();
+      sayCache.current.set(key, chunks);
+    }
+    return true;
+  }
+
   /** Lumi habla: con voz mueve la boca en cada palabra; sin voz lo simula. */
   function speak(text: string, withVoice = voice) {
     stopTimers();
-    const said = clean(text);
+    const said = clean(text).trim();
+    if (withVoice && child?.voice_enabled && said) {
+      stopSpeaking();
+      setMood("thinking");
+      void sonicSay(said).then((done) => {
+        // Sin Sonic (red, permiso...): la voz del navegador, para que no se quede muda.
+        if (!done) speakBrowser(said);
+      });
+      return;
+    }
+    speakBrowser(said, withVoice);
+  }
+
+  function speakBrowser(said: string, withVoice = voice) {
     if (withVoice && child && voiceSupported()) {
       speakAs(
         child.age_band,
@@ -500,6 +598,7 @@ export default function LumiChat() {
           <div className="orbit-center">{avatar}</div>
           <button
             onClick={() => {
+              sayId.current++;
               stopSpeaking();
               player.current?.stop();
               stopTimers();
@@ -516,7 +615,11 @@ export default function LumiChat() {
           </button>
           <button
             onClick={() => {
-              if (voice) stopSpeaking();
+              if (voice) {
+                sayId.current++;
+                stopSpeaking();
+                player.current?.stop();
+              }
               setVoice(!voice);
             }}
             title={voice ? t.mute : t.unmute}

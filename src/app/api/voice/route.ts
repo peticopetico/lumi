@@ -4,6 +4,7 @@ import { checkChildInput, checkModelOutput } from "@/lib/safety";
 import { OUT_RATE, SONIC_VOICE, sonicCostUsd, sonicTurn, type HistoryItem } from "@/lib/sonic";
 import type { Child, SectionKey } from "@/lib/backend";
 import { asLang, type Lang } from "@/lib/i18n";
+import { dropEchoes, overlap, words } from "@/lib/echo";
 
 // Conversación por voz con Amazon Nova 2 Sonic (eu-north-1).
 // Mismas reglas que /api/chat + permiso parental de voz + revisión antes de reproducir.
@@ -157,7 +158,8 @@ export async function POST(request: Request) {
     .limit(8);
   const history: HistoryItem[] = ((rows ?? []) as { role: string; content: string }[])
     .reverse()
-    .map((m) => ({ role: m.role === "child" ? "USER" : "ASSISTANT", text: m.content.slice(0, 1000) }));
+    // Sin ecos: si el modelo ve sus repeticiones antiguas, las imita.
+    .map((m) => ({ role: m.role === "child" ? "USER" : "ASSISTANT", text: (m.role === "child" ? m.content : dropEchoes(m.content)).slice(0, 1000) }));
   // Sonic exige que el historial empiece por el usuario.
   while (history.length && history[0].role !== "USER") history.shift();
 
@@ -185,6 +187,7 @@ export async function POST(request: Request) {
       let heardNothing = false;
       // Idiomas: tras la primera frase que pregunta, Lumi calla y espera la respuesta del niño.
       let asked = false;
+      const said = new Set<string>();
       send({ type: "start", sampleRate: OUT_RATE });
       try {
         const turn = await sonicTurn(
@@ -206,6 +209,9 @@ export async function POST(request: Request) {
             },
             onText: (tx) => {
               if (section === "P" && asked) return false; // corta el turno sin marcarlo como bloqueado
+              // Lo que ya ha dicho en este turno no se repite en voz alta.
+              if (words(tx).length >= 3 && overlap(tx, said) >= 0.8) return "skip";
+              words(tx).forEach((w) => said.add(w));
               const v = checkModelOutput(tx, lang);
               if (!v.ok) blockedReply = v.reply;
               else send({ type: "text", text: tx });

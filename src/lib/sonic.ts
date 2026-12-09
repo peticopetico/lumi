@@ -55,7 +55,7 @@ export interface SonicHandlers {
   /** Lo que ha dicho el niño. Devuelve false para cortar el turno. */
   onTranscript: (text: string) => boolean;
   /** Texto de una frase de Lumi, antes de su audio. Devuelve false para cortar el turno. */
-  onText: (text: string) => boolean;
+  onText: (text: string) => boolean | "skip";
   /** Audio de la frase ya aprobada: PCM 16 bits mono a 24 kHz. */
   onAudio: (pcm: Buffer) => void;
 }
@@ -74,7 +74,16 @@ const ev = (event: unknown) => ({ chunk: { bytes: enc.encode(JSON.stringify({ ev
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function sonicTurn(
-  opts: { system: string; history: HistoryItem[]; pcm16k: Buffer; maxTokens: number; voiceId?: string },
+  opts: {
+    system: string;
+    history: HistoryItem[];
+    /** Grabación del niño. Sin ella (modo lectura), se usa `sayText`. */
+    pcm16k?: Buffer;
+    /** Modo lectura: texto que Lumi debe decir en voz alta tal cual. */
+    sayText?: string;
+    maxTokens: number;
+    voiceId?: string;
+  },
   h: SonicHandlers,
 ): Promise<SonicResult> {
   const promptName = randomUUID();
@@ -103,7 +112,7 @@ export async function sonicTurn(
       },
     });
 
-    const text = (role: "SYSTEM" | "USER" | "ASSISTANT", content: string) => {
+    const text = (role: "SYSTEM" | "USER" | "ASSISTANT", content: string, interactive = false) => {
       const contentName = randomUUID();
       return [
         ev({
@@ -111,7 +120,7 @@ export async function sonicTurn(
             promptName,
             contentName,
             type: "TEXT",
-            interactive: false,
+            interactive,
             role,
             textInputConfiguration: { mediaType: "text/plain" },
           },
@@ -122,6 +131,8 @@ export async function sonicTurn(
     };
     yield* text("SYSTEM", opts.system);
     for (const item of opts.history) yield* text(item.role, item.text);
+    // Modo lectura: el texto entra como turno del usuario y la entrada de audio solo lleva silencio.
+    if (opts.sayText) yield* text("USER", opts.sayText, true);
 
     // Audio del niño, seguido de silencio para que Sonic detecte que ha terminado.
     const audioName = randomUUID();
@@ -142,7 +153,7 @@ export async function sonicTurn(
         },
       },
     });
-    const all = Buffer.concat([opts.pcm16k, Buffer.alloc(IN_RATE * 2)]); // + 1 s de silencio
+    const all = Buffer.concat([opts.pcm16k ?? Buffer.alloc(0), Buffer.alloc(IN_RATE * 2)]); // + 1 s de silencio
     for (let i = 0; i < all.length && !done; i += CHUNK_BYTES) {
       yield ev({ audioInput: { promptName, contentName: audioName, content: all.subarray(i, i + CHUNK_BYTES).toString("base64") } });
       // Algo más rápido que el tiempo real: Sonic espera audio "en directo".
@@ -201,9 +212,13 @@ export async function sonicTurn(
           if (c?.role === "USER") transcript += (transcript ? " " : "") + t.content;
           else if (c?.role === "ASSISTANT" && c.stage !== "FINAL") {
             // Texto previo de una frase: se aprueba (o no) antes de dejar pasar su audio.
-            if (h.onText(t.content)) {
+            const verdict = h.onText(t.content);
+            if (verdict === true) {
               approved.push(t.content.trim());
               audioAllowed = true;
+            } else if (verdict === "skip") {
+              // Frase que sobra (p. ej. repetida): no suena, pero el turno sigue.
+              audioAllowed = false;
             } else {
               audioAllowed = false;
               stop();

@@ -5,6 +5,7 @@ import { AGE_BANDS } from "@/lib/sections";
 import { checkChildInput, checkModelOutput } from "@/lib/safety";
 import { trimForAge } from "@/lib/trim";
 import { splitOptions } from "@/lib/options";
+import { dropEchoes } from "@/lib/echo";
 import type { Child, SectionKey } from "@/lib/backend";
 import { asLang, type Lang } from "@/lib/i18n";
 
@@ -129,7 +130,8 @@ export async function POST(request: Request) {
   const messages: ModelMessage[] = [
     ...past
       .map((m): ModelMessage =>
-        m.role === "child" ? { role: "user", content: m.content } : { role: "assistant", content: m.content },
+        // El historial va sin repeticiones: si no, el modelo imita sus propios ecos y van a más.
+        m.role === "child" ? { role: "user", content: m.content } : { role: "assistant", content: dropEchoes(m.content) },
       ),
     { role: "user", content: `${text}\n\n${check}\n${LENGTH_NUDGE[lang][child.age_band]}` },
   ];
@@ -155,12 +157,16 @@ export async function POST(request: Request) {
       const cut = Math.max(reply.lastIndexOf(". "), reply.lastIndexOf("? "), reply.lastIndexOf("! "), reply.lastIndexOf("\n"));
       if (cut > 40) reply = reply.slice(0, cut + 1).trim();
     }
-    reply = trimForAge(reply, child.age_band);
+    reply = trimForAge(dropEchoes(reply), child.age_band);
     // Idiomas: una sola pregunta y a esperar. Todo lo que venga después (otra pregunta, o la propia
     // Lumi respondiéndose) se corta; se conserva la traducción entre paréntesis de la pregunta.
     if (section === "P") {
       const firstQ = reply.match(/^[\s\S]*?\?["»”]?(?:\s*\([^)\n]*\))?/);
       if (firstQ && firstQ[0].length < reply.trim().length) reply = firstQ[0].trim();
+      // Un paréntesis corto tras la pregunta suele ser la respuesta («¿Cómo se dice rojo? (red)»): fuera.
+      reply = reply.replace(/(\?["»”]?)\s*\(\s*([^()\n]+?)\s*\)\s*$/, (m, q: string, inner: string) =>
+        inner.split(/\s+/).length <= 3 ? q : m,
+      );
     }
     // Trivia: las opciones son lo último (los botones A, B, C las sustituyen); fuera coletillas.
     if (section === "E") {
