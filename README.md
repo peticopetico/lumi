@@ -6,7 +6,7 @@ secciones pueden usar, fija un límite diario y puede revisar y borrar todas las
 
 > **Estado:** beta privada (solo con código de invitación). Proyecto presentado al hackathon *Amplify Your Ideas* de AWS Builder Center. Etiqueta: `#social-good`.
 >
-> **Demo:** https://preview-rzpt--lumi.amplify.app
+> **Demo:** https://lumi.amplify.app
 
 ## Siete mundos para explorar
 
