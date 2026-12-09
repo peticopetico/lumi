@@ -98,6 +98,10 @@ aws amplifygen3 integration connect bedrock --name lumi_voz --app lumi --env pre
 Hosting, base de datos y cuentas entran en el plan Basic de Amplify (0 USD/mes; si se agota lo incluido, se pausa en lugar de facturar).
 El único coste variable es Amazon Bedrock, por uso: céntimos por conversación.
 
+## Construido con
+
+Hecho con la ayuda del skill **aws-amplify** del AWS Agent Toolkit (Amplify Gen 3: backend, migraciones, integraciones de Bedrock y despliegue).
+
 ## Contribuir
 
 Lee [CONTRIBUTING.md](CONTRIBUTING.md) y el [código de conducta](CODE_OF_CONDUCT.md). Para avisar de un fallo de seguridad, sigue [SECURITY.md](SECURITY.md): nunca en un issue público.
